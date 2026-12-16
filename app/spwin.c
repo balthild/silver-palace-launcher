@@ -60,7 +60,7 @@ static HWND best; static LONG best_area; static int shown;
 #define MAX_CAND 32
 static HWND cand[MAX_CAND]; static LONG cand_area[MAX_CAND]; static int ncand;
 
-static const wchar_t *targets[] = { L"SilverPalaceLauncherGlobal.exe", L"Launcher.exe", NULL };
+static const wchar_t *targets[] = { L"SilverPalaceLauncherGlobal.exe", L"SilverPalaceLauncherCN.exe", L"Launcher.exe", NULL };
 static const wchar_t *games[] = { L"SilverPalaceClient-Win64-Shipping.exe", L"SilverPalaceClient.exe", NULL };
 
 static BOOL name_in(const wchar_t *name, const wchar_t **names)

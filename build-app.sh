@@ -11,10 +11,14 @@ cp silverctl.sh "$APP/Contents/Resources/silverctl.sh"; chmod +x "$APP/Contents/
 # Translations: app/Localization/<code>.lproj (Localizable.strings for the UI; the app name stays English)
 for d in app/Localization/*.lproj; do [ -d "$d" ] && ditto "$d" "$APP/Contents/Resources/$(basename "$d")"; done
 # spwin.exe: Win32 helper run inside Wine that hides the official launcher window (needs mingw-w64: brew install mingw-w64)
-if command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1; then
-  x86_64-w64-mingw32-gcc -O2 -Wall -municode -mconsole -s -o "$APP/Contents/Resources/spwin.exe" app/spwin.c
+MINGW_CC="$(command -v x86_64-w64-mingw32-gcc 2>/dev/null || true)"
+if [ -z "$MINGW_CC" ] && [ -x "$PWD/build/finewine/build/llvm-mingw/bin/x86_64-w64-mingw32-gcc" ]; then
+  MINGW_CC="$PWD/build/finewine/build/llvm-mingw/bin/x86_64-w64-mingw32-gcc"
+fi
+if [ -n "$MINGW_CC" ]; then
+  "$MINGW_CC" -O2 -Wall -municode -mconsole -s -o "$APP/Contents/Resources/spwin.exe" app/spwin.c
   # spgfx.exe: graphics check-up run inside Wine with no game (./silverctl.sh gfx-probe; its output goes into problem reports)
-  x86_64-w64-mingw32-gcc -O1 -Wall -mconsole -s -o "$APP/Contents/Resources/spgfx.exe" app/spgfx.c -ldxgi -ld3d11 -ldxguid -luuid
+  "$MINGW_CC" -O1 -Wall -mconsole -s -o "$APP/Contents/Resources/spgfx.exe" app/spgfx.c -ldxgi -ld3d11 -ldxguid -luuid
 else
   echo "Warning: x86_64-w64-mingw32-gcc not found; building without spwin.exe (the official launcher window will stay visible)." >&2
 fi

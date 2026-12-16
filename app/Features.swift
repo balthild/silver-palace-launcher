@@ -1068,7 +1068,7 @@ enum LauncherIO {
     nonisolated static func bytesRead() -> UInt64 {
         let p = Process(), pipe = Pipe()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
-        p.arguments = ["-f", "SilverPalaceLauncherGlobal\\.exe"]
+        p.arguments = ["-f", "SilverPalaceLauncher(Global|CN)\\.exe"]
         p.standardOutput = pipe; p.standardError = FileHandle.nullDevice
         guard (try? p.run()) != nil else { return 0 }
         p.waitUntilExit()

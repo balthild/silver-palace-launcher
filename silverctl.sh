@@ -228,13 +228,19 @@ wine_env() {
   if [ "$(setting tpshell)" = 1 ]; then extra+=(WINE_SILVER_TPSHELL=1); else extra+=(WINE_SILVER_TPSHELL=0); fi
   # MetalFX: D3DMetal일 때만 넘기고, 끄면 아무것도 넘기지 않아요
   if metalfx_active; then extra+=(D3DM_ENABLE_METALFX=1); fi
+  if [ "$(runtime_arch)" = arm64 ]; then
+    extra+=(FEX_HIDEHYPERVISORBIT=1)
+    if [ -f "$WINE_DIR/lib/external/D3DMetal.framework/D3DMetal" ]; then
+      extra+=(D3DMETAL_FRAMEWORK_PATH="$WINE_DIR/lib/external/D3DMetal.framework/D3DMetal")
+    fi
+  fi
   # ROSETTA_ADVERTISE_AVX=1: Rosetta can run AVX/AVX2 but hides them (and OSXSAVE/XCR0) from CPUID by default.
   # The game's network plugin uses libsodium AES-256-GCM, which needs AVX; without it the client refuses to
   # connect ("AES-256-GCM is unavailable") and Start on the title screen does nothing.
   env WINEPREFIX="$PREFIX" WINEDEBUG="${WINEDEBUG:--all}" WINEMSYNC=1 WINEESYNC=1 \
     ROSETTA_ADVERTISE_AVX="${ROSETTA_ADVERTISE_AVX:-1}" \
     MTL_HUD_ENABLED="$hud" DXMT_LOG_PATH="$LOG_DIR" \
-    DYLD_FALLBACK_LIBRARY_PATH="$WINE_DIR/lib:$WINE_DIR/lib/external:/usr/lib" \
+    DYLD_FALLBACK_LIBRARY_PATH="$WINE_DIR/lib/external:$WINE_DIR/lib:/usr/lib" \
     DYLD_FALLBACK_FRAMEWORK_PATH="$WINE_DIR/lib/external" ${extra[@]+"${extra[@]}"} "$@"
 }
 w() { wine_env "$WINE_DIR/bin/wine" "$@"; }
@@ -248,13 +254,18 @@ need_prefix() { need_wine; [ -d "$DRIVE_C" ] || die "Windows 환경이 없어요
 MACOS_GAME_MIN="26 3"   # 이 버전(26.3)보다 낮으면 '안 켜졌다는 보고'를 알려요. Features.swift의 MacNotice.needed와 같은 값
 MACOS_RECOMMENDED=27    # 이 버전보다 낮으면 점검에서 업데이트를 권해요. MacNotice.recommended와 같은 값
 macos_version() { sw_vers -productVersion 2>/dev/null || echo 0; }
-macos_below_recommended() { local M; M="$(macos_version)"; M="${M%%.*}"; [[ "$M" =~ ^[0-9]+$ ]] && [ "$M" -gt 0 ] && [ "$M" -lt $MACOS_RECOMMENDED ]; }
+macos_below_recommended() {
+  local M; M="$(macos_version)"; M="${M%%.*}"
+  [[ "$M" =~ ^[0-9]+$ ]] && [ "$M" -gt 0 ] || return 1
+  if [ "$(runtime_arch)" = arm64 ]; then [ "$M" -lt 15 ]; else [ "$M" -lt $MACOS_RECOMMENDED ]; fi
+}
 macos_old() { # 모르는 버전이면 거짓
   local v M m rest
   v="$(macos_version)"; M="${v%%.*}"; rest="${v#*.}"
   if [ "$rest" = "$v" ]; then m=0; else m="${rest%%.*}"; fi
   [[ "$M" =~ ^[0-9]+$ ]] && [ "$M" -gt 0 ] || return 1
   [[ "$m" =~ ^[0-9]+$ ]] || m=0
+  if [ "$(runtime_arch)" = arm64 ]; then [ "$M" -lt 15 ]; return; fi
   set -- $MACOS_GAME_MIN
   [ "$M" -lt "$1" ] || { [ "$M" -eq "$1" ] && [ "$m" -lt "$2" ]; }
 }
@@ -262,7 +273,7 @@ rosetta_ok() { /usr/bin/pgrep -q oahd || /usr/bin/arch -x86_64 /usr/bin/true 2>/
 check_mac() {
   [ "$(uname -m)" = arm64 ] || die "Apple Silicon 맥(M1 이상)에서만 돼요."
   [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ] || die "macOS 14 Sonoma 이상이 필요해요."
-  if ! rosetta_ok; then
+  if [ "$(runtime_arch)" != arm64 ] && ! rosetta_ok; then
     die "Rosetta 2가 없어요. 터미널에서: softwareupdate --install-rosetta --agree-to-license"
   fi
 }
@@ -327,7 +338,7 @@ runtime_swap() { # <새 wine 폴더>  쓰던 Wine을 새 것으로 바꿔 끼워
 runtime_activated() {
   echo "Wine: $(runtime_active) ($(w --version 2>/dev/null || echo '버전 확인 실패'))"
   # 새 런타임은 DXMT 그대로예요. D3DMetal을 쓰는 설정이면 바로 다시 넣어요 (그때 Windows 환경도 맞춰요).
-  if [ "$(setting engine)" = d3dmetal ] && [ -d "$ENGINE_DIR/d3dmetal/external/D3DMetal.framework" ]; then
+  if [ "$(setting engine)" = d3dmetal ] && engine_d3dmetal_ready; then
     say "Windows 환경을 새 Wine에 맞추기"; engine_apply d3dmetal
   elif [ -d "$DRIVE_C" ]; then
     say "Windows 환경을 새 Wine에 맞추기"; w wineboot -u >/dev/null 2>&1 || true
@@ -343,6 +354,10 @@ runtime_outdated() { [ -x "$WINE_DIR/bin/wine" ] && runtime_sha_ready && ! runti
 # 모르는 key는 무시해요)
 runtime_kv() { awk -F= -v k="$1" '$1==k {sub(/^[^=]*=/, ""); print; exit}' "$WINE_DIR/.silver-wine" 2>/dev/null || true; }
 ace_builtin() { [ "$(runtime_kv ace)" = builtin ]; }
+runtime_arch() {
+  if [ "$(runtime_kv arch)" = arm64 ] || [ -d "$WINE_DIR/lib/wine/aarch64-windows" ]; then echo arm64; else echo x86_64; fi
+}
+runtime_wine_arch() { [ "$(runtime_arch)" = arm64 ] && echo aarch64 || echo x86_64; }
 
 cmd_init_prefix() {
   need_wine; mkdir -p "$LOG_DIR"
@@ -367,6 +382,12 @@ reg_set() { # <키> <이름> <y|n 같은 문자열 값>
   reg_add "$1" /v "$2" /t REG_SZ /d "$3"
   { grep -vF "$id=" "$APPLIED" 2>/dev/null || true; printf '%s=%s\n' "$id" "$3"; } > "$APPLIED.tmp" && mv "$APPLIED.tmp" "$APPLIED"
 }
+reg_set_dword() { # <키> <이름> <10진수>
+  local id="$1\\$2"
+  grep -qxF "$id=$3" "$APPLIED" 2>/dev/null && return 0
+  reg_add "$1" /v "$2" /t REG_DWORD /d "$3"
+  { grep -vF "$id=" "$APPLIED" 2>/dev/null || true; printf '%s=%s\n' "$id" "$3"; } > "$APPLIED.tmp" && mv "$APPLIED.tmp" "$APPLIED"
+}
 yn() { [ "$(setting "$1")" = 1 ] && echo y || echo n; }
 # Wine의 Retina 모드는 Wine이 켜질 때의 화면 크기를 화면 배율과 상관없이 두 배로 알려요 (winemac.drv display.c).
 # macOS 화면 배율이 1배면(4K 모니터를 3840x2160으로 쓸 때처럼) 게임이 8K로 그려져서, 그때는 설정을 켜 둬도 꺼요 (이슈 #8).
@@ -386,9 +407,16 @@ retina_yn() {
 # 떠 있는 Wine이 지금과 다른 Retina 모드로 켜졌나요? Wine은 이 값을 프로세스가 켜질 때만 읽어요
 retina_stale() { local cur; cur="$(retina_applied)"; [ -n "$cur" ] && [ "$cur" != "$(retina_yn)" ]; }
 apply_settings() {
-  local exe
-  reg_set 'HKCU\Software\Wine\Mac Driver' RetinaMode "$(retina_yn)"
+  local exe ret dpi
+  ret="$(retina_yn)"
+  reg_set 'HKCU\Software\Wine\Mac Driver' RetinaMode "$ret"
   reg_set 'HKCU\Software\Wine\Mac Driver' LeftCommandIsCtrl "$(yn left_cmd_ctrl)"
+  if [ "$(runtime_arch)" = arm64 ]; then
+    # Avoid CGCaptureAllDisplays() + ProMotion 120Hz->60Hz mode switch blackout when DX12 tears down fullscreen state.
+    reg_set 'HKCU\Software\Wine\X11 Driver' EmulateModeset Y
+    dpi=$([ "$ret" = y ] && echo 192 || echo 96)
+    reg_set_dword 'HKCU\Control Panel\Desktop' LogPixels "$dpi"
+  fi
   # 게임 안 한글 입력: 게임이 자기 창의 IME를 꺼 두면 맥 한글 입력기가 조합을 못 해서 자모가 풀려 나와요.
   # 런타임의 ImeFallback(아주르 런처 패치, 실버 와인에도 있어요)이 그 창의 키를 먼저 입력기에 보내 완성된 글자로 넘겨요.
   for exe in SilverPalaceClient-Win64-Shipping.exe SilverPalaceClient.exe; do
@@ -400,40 +428,61 @@ apply_settings() {
 # dxmt: 런타임 기본(D3D11만). d3dmetal: Apple GPTK의 D3DMetal(D3D11 + D3D12). UE5 게임은 대부분 DX12가 기본이라 d3dmetal이 필요해요.
 gptk_find() {
   local c
+  if [ "$(runtime_arch)" = arm64 ]; then
+    for c in "/Applications/CrossOver Preview.app/Contents/SharedSupport/CrossOver/lib/apple_gptk" \
+             "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib/apple_gptk"; do
+      if [ -d "$c/external/D3DMetal.framework" ] && [ -f "$c/wine/aarch64-windows/d3d12.dll" ]; then
+        echo "$c"; return
+      fi
+    done
+  fi
   # 다운로드 폴더는 보지 않아요 (macOS가 런처를 새로 받을 때마다 폴더 접근 권한을 다시 물어요). 디스크 이미지는 사용자가 골라요.
   for c in /Volumes/Evaluation\ environment\ for\ Windows\ games*; do
     [ -e "$c" ] && { echo "$c"; return; }
   done
 }
 cmd_gptk_import() { # [dmg | 볼륨 | 폴더]
-  local src="${1:-$(gptk_find)}" mnt="" lib="" d fw ver out
+  local src="${1:-$(gptk_find)}" mnt="" lib="" d fw ver out archs=0 f n
   [ -n "$src" ] && [ -e "$src" ] || die "GPTK를 찾지 못했어요. developer.apple.com에서 'Evaluation environment for Windows games'를 받아 주세요 (Apple 계정 필요, 재배포 불가라 직접 받아야 해요)."
   if [ -f "$src" ]; then
     mnt="$(mktemp -d)"
     hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$src" >/dev/null || die "디스크 이미지를 열지 못했어요."
     src="$mnt"
   fi
-  for d in "$src/redist/lib" "$src/lib" "$src"; do [ -d "$d/external/D3DMetal.framework" ] && { lib="$d"; break; }; done
+  for d in "$src/Contents/SharedSupport/CrossOver/lib/apple_gptk" "$src/redist/lib" "$src/lib" "$src"; do
+    [ -d "$d/external/D3DMetal.framework" ] && { lib="$d"; break; }
+  done
   if [ -z "$lib" ]; then [ -n "$mnt" ] && hdiutil detach "$mnt" >/dev/null; die "D3DMetal.framework가 없어요."; fi
   fw="$lib/external/D3DMetal.framework"
   if ! codesign -v -R="anchor apple" "$fw" >/dev/null 2>&1; then
     [ -n "$mnt" ] && hdiutil detach "$mnt" >/dev/null; die "Apple이 서명한 D3DMetal이 아니에요."
   fi
   ver="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$fw/Versions/A/Resources/Info.plist" 2>/dev/null || echo '?')"
-  out="$ENGINE_DIR/d3dmetal"; rm -rf "$out"; mkdir -p "$out/external" "$out/x86_64-windows" "$out/x86_64-unix"
+  out="$ENGINE_DIR/d3dmetal"; rm -rf "$out"; mkdir -p "$out/external"
   ditto "$fw" "$out/external/D3DMetal.framework"
   cp "$lib/external/libd3dshared.dylib" "$out/external/"
-  for d in x86_64-windows x86_64-unix; do
-    for f in "$lib/wine/$d"/*; do [ -e "$f" ] || [ -L "$f" ] || continue; n="$(basename "$f")"; cp -P "$f" "$out/$d/${n/nvngx-on-metalfx/nvngx}"; done
+  for d in x86_64-windows x86_64-unix aarch64-windows aarch64-unix; do
+    [ -d "$lib/wine/$d" ] || continue
+    mkdir -p "$out/$d"
+    for f in "$lib/wine/$d"/*; do
+      [ -e "$f" ] || [ -L "$f" ] || continue
+      n="$(basename "$f")"; cp -P "$f" "$out/$d/${n/nvngx-on-metalfx/nvngx}"
+      archs=1
+    done
   done
+  if [ "$archs" = 0 ]; then
+    rm -rf "$out"; [ -n "$mnt" ] && hdiutil detach "$mnt" >/dev/null
+    die "D3DMetal.framework가 없어요."
+  fi
   echo "$ver" > "$out/VERSION"
   [ -n "$mnt" ] && hdiutil detach "$mnt" >/dev/null
   echo "D3DMetal $ver 를 가져왔어요. 지금 엔진: $(engine_current) → ./silverctl.sh engine d3dmetal"
 }
 engine_current() { cat "$WINE_DIR/.silver-engine" 2>/dev/null || echo none; }
 gfx_files() { # <wine lib/wine 폴더> 안의 바꿀 파일 목록 (상대 경로)
-  local base="$1" n d
-  for d in x86_64-windows x86_64-unix; do
+  local base="$1" a n d f
+  a="$(runtime_wine_arch)"
+  for d in "$a-windows" "$a-unix"; do
     for n in $GFX_DLLS; do
       for f in "$base/$d/$n.dll" "$base/$d/$n.so"; do [ -e "$f" ] || [ -L "$f" ] && echo "$d/$(basename "$f")"; done
     done
@@ -441,9 +490,10 @@ gfx_files() { # <wine lib/wine 폴더> 안의 바꿀 파일 목록 (상대 경�
 }
 # D3DMetal일 때 GPTK가 채우지 않은 Wine 원래 DLL(GFX_KEEP_WINE)을 백업에서 되살려요. 되살린 게 있으면 0을 돌려줘요.
 gfx_keep_wine() {
-  local lw="$WINE_DIR/lib/wine" n d f got=1
+  local lw="$WINE_DIR/lib/wine" a n d f got=1
+  a="$(runtime_wine_arch)"
   for n in $GFX_KEEP_WINE; do
-    for d in x86_64-windows x86_64-unix; do
+    for d in "$a-windows" "$a-unix"; do
       for f in "$n.dll" "$n.so"; do
         if [ -e "$GFX_BK/$d/$f" ] && [ ! -e "$lw/$d/$f" ] && [ ! -L "$lw/$d/$f" ]; then
           cp -P "$GFX_BK/$d/$f" "$lw/$d/$f" && got=0
@@ -453,9 +503,14 @@ gfx_keep_wine() {
   done
   return $got
 }
+engine_d3dmetal_ready() {
+  local a; a="$(runtime_wine_arch)"
+  [ -d "$ENGINE_DIR/d3dmetal/external/D3DMetal.framework" ] && compgen -G "$ENGINE_DIR/d3dmetal/$a-windows/*.dll" >/dev/null 2>&1
+}
 engine_apply() { # <d3dmetal|dxmt> [force]  force: 같은 엔진이어도 파일을 다시 넣어요 (고치기)
-  local want="$1" cur lw="$WINE_DIR/lib/wine" bk="$GFX_BK" f
+  local want="$1" cur lw="$WINE_DIR/lib/wine" bk="$GFX_BK" a f n
   cur="$(engine_current)"
+  a="$(runtime_wine_arch)"
   if [ "$cur" = "$want" ] && [ "${2:-}" != force ]; then
     # 예전 판이 d3d9까지 지운 D3DMetal 설치를 여기서 고쳐요 (게임 시작·실행기 열기 때마다 지나가요)
     # mscoree,mshtml=: Mono/Gecko 설치 창을 띄우지 않아요 (cmd_init_prefix와 같아요). 띄우면 창을 닫을 때까지 멈춰요.
@@ -464,14 +519,17 @@ engine_apply() { # <d3dmetal|dxmt> [force]  force: 같은 엔진이어도 파일
   fi
   case "$want" in
     d3dmetal)
-      [ -d "$ENGINE_DIR/d3dmetal/external/D3DMetal.framework" ] || die "D3DMetal이 없어요. 먼저 ./silverctl.sh gptk-import"
+      engine_d3dmetal_ready || die "D3DMetal이 없어요. 먼저 ./silverctl.sh gptk-import"
       if [ ! -d "$bk" ]; then   # 런타임 기본(DXMT) 파일을 한 번 떠 둬요
-        mkdir -p "$bk/x86_64-windows" "$bk/x86_64-unix"
+        mkdir -p "$bk/$a-windows" "$bk/$a-unix"
         while read -r f; do cp -P "$lw/$f" "$bk/$f"; done < <(gfx_files "$lw")
       fi
       while read -r f; do rm -f "$lw/$f"; done < <(gfx_files "$lw")
-      cp -P "$ENGINE_DIR/d3dmetal/x86_64-windows/"* "$lw/x86_64-windows/"
-      cp -P "$ENGINE_DIR/d3dmetal/x86_64-unix/"* "$lw/x86_64-unix/"
+      cp -P "$ENGINE_DIR/d3dmetal/$a-windows/"* "$lw/$a-windows/"
+      if compgen -G "$ENGINE_DIR/d3dmetal/$a-unix/*" >/dev/null 2>&1; then
+        cp -P "$ENGINE_DIR/d3dmetal/$a-unix/"* "$lw/$a-unix/"
+      fi
+      mkdir -p "$WINE_DIR/lib/external"
       rm -rf "$WINE_DIR/lib/external/D3DMetal.framework"
       ditto "$ENGINE_DIR/d3dmetal/external/D3DMetal.framework" "$WINE_DIR/lib/external/D3DMetal.framework"
       cp "$ENGINE_DIR/d3dmetal/external/libd3dshared.dylib" "$WINE_DIR/lib/external/"
@@ -479,14 +537,24 @@ engine_apply() { # <d3dmetal|dxmt> [force]  force: 같은 엔진이어도 파일
     dxmt)
       [ -d "$bk" ] || die "원래 그래픽 파일 백업이 없어요. ./silverctl.sh install-runtime 으로 런타임을 다시 깔아 주세요."
       while read -r f; do rm -f "$lw/$f"; done < <(gfx_files "$lw")
-      cp -P "$bk/x86_64-windows/"* "$lw/x86_64-windows/" 2>/dev/null || true
-      cp -P "$bk/x86_64-unix/"* "$lw/x86_64-unix/" 2>/dev/null || true
+      cp -P "$bk/$a-windows/"* "$lw/$a-windows/" 2>/dev/null || true
+      cp -P "$bk/$a-unix/"* "$lw/$a-unix/" 2>/dev/null || true
       rm -rf "$WINE_DIR/lib/external/D3DMetal.framework" "$WINE_DIR/lib/external/libd3dshared.dylib" ;;
     *) die "엔진은 d3dmetal 또는 dxmt" ;;
   esac
   echo "$want" > "$WINE_DIR/.silver-engine"
   # 시스템 폴더에 남은 예전 그래픽 DLL이 이기지 않도록 Wine 기본 DLL로 다시 깔아요
-  [ -d "$DRIVE_C" ] && WINEDLLOVERRIDES="mscoree,mshtml=" w wineboot -u >/dev/null 2>&1 || true
+  if [ -d "$DRIVE_C" ]; then
+    rm -f "$PREFIX/.update-timestamp"
+    WINEDLLOVERRIDES="mscoree,mshtml=" w wineboot -u >/dev/null 2>&1 || true
+    if [ -d "$DRIVE_C/windows/system32" ]; then
+      for n in $GFX_DLLS; do
+        if [ -f "$lw/$a-windows/$n.dll" ] && [ -e "$DRIVE_C/windows/system32/$n.dll" ]; then
+          cp -P "$lw/$a-windows/$n.dll" "$DRIVE_C/windows/system32/$n.dll"
+        fi
+      done
+    fi
+  fi
 }
 cmd_engine() {
   need_wine
@@ -891,7 +959,7 @@ cmd_repair() {
     cmd_init_prefix
   fi
   eng="$(setting engine)"
-  if [ "$eng" = d3dmetal ] && [ ! -d "$ENGINE_DIR/d3dmetal/external/D3DMetal.framework" ]; then
+  if [ "$eng" = d3dmetal ] && ! engine_d3dmetal_ready; then
     warn "D3DMetal이 없어서 DXMT(DX11 전용)로 둬요. UE5 DX12 게임에는 GPTK가 필요해요."
     eng=dxmt; cmd_set engine dxmt >/dev/null
   fi
@@ -926,7 +994,7 @@ LAUNCHER_CLOSE_DELAY=5  # 게임 창이 뜨고 이만큼(초) 뒤에 숨긴 공�
 LAUNCHER_CLOSE_MIN_UP=120
 DL_SAMPLE="$CACHE_DIR/download-sample"
 DL_RESULT="$CACHE_DIR/game-update.result"
-LAUNCHER_PAT='SilverPalace(Launcher|Monitor)Global\.exe|SilverPalaceLauncherGlobal.Launcher\.exe'
+LAUNCHER_PAT='SilverPalace(Launcher|Monitor)(Global|CN)\.exe|SilverPalaceLauncher(Global|CN)\.Launcher\.exe'
 res_exe() { # <이름>  앱에 함께 든 Windows 도우미 (앱 안에서는 이 스크립트 옆, 저장소에서는 build/ 아래)
   local d f; d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   for f in "$d/$1" "$d/build/Silver Palace Launcher.app/Contents/Resources/$1"; do
@@ -1523,6 +1591,7 @@ cmd_status() {
   play_close_stale
   exes_refresh
   echo "runtime=$(cat "$WINE_DIR/.silver-runtime" 2>/dev/null || echo 없음)"
+  echo "runtime_arch=$(runtime_arch)"
   echo "engine=$(engine_current) (설정 $(setting engine))"
   echo "d3dmetal=$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || echo 없음)"
   echo "ace=$(ace_builtin && echo 내장 || echo 없음)"
@@ -1581,7 +1650,9 @@ cmd_diagnose() {
   elif runtime_outdated; then diag runtime warn "$(runtime_active)"
   else diag runtime ok "$(runtime_active)"; fi
   if [ -d "$DRIVE_C" ]; then diag prefix ok ""; else diag prefix fail ""; fi
-  if rosetta_ok; then diag rosetta ok ""; else diag rosetta fail ""; fi
+  if [ "$(runtime_arch)" = arm64 ]; then diag rosetta ok "FEX"
+  elif rosetta_ok; then diag rosetta ok ""
+  else diag rosetta fail ""; fi
   if macos_old || macos_below_recommended; then diag macos warn "$(macos_version)"; else diag macos ok "$(macos_version)"; fi
   if [ "$(mac_memory_mb)" -lt 16384 ]; then diag memory warn "$(mac_memory_mb)"; else diag memory ok "$(mac_memory_mb)"; fi   # 게임 권장 16GB
   v="$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || true)"
@@ -1652,16 +1723,16 @@ cmd_open_game() {
 cmd_wine_terminal() {
   need_prefix
   local rc; rc="$(mktemp)"
-  printf 'export ROSETTA_ADVERTISE_AVX=1 WINEPREFIX=%q PATH=%q:$PATH DYLD_FALLBACK_LIBRARY_PATH=%q\ncd %q\necho "Wine 환경이 잡혔어요: wine, winecfg, regedit"\n' \
-    "$PREFIX" "$WINE_DIR/bin" "$WINE_DIR/lib:$WINE_DIR/lib/external:/usr/lib" "$DRIVE_C" > "$rc"
+  printf 'export ROSETTA_ADVERTISE_AVX=1 FEX_HIDEHYPERVISORBIT=1 WINEPREFIX=%q PATH=%q:$PATH DYLD_FALLBACK_LIBRARY_PATH=%q DYLD_FALLBACK_FRAMEWORK_PATH=%q\ncd %q\necho "Wine 환경이 잡혔어요: wine, winecfg, regedit"\n' \
+    "$PREFIX" "$WINE_DIR/bin" "$WINE_DIR/lib/external:$WINE_DIR/lib:/usr/lib" "$WINE_DIR/lib/external" "$DRIVE_C" > "$rc"
   osascript -e "tell application \"Terminal\" to do script \"source '$rc'\"" >/dev/null
 }
 cmd_setup() {
   check_mac
   [ -x "$WINE_DIR/bin/wine" ] || cmd_install_runtime
   cmd_init_prefix
-  if [ ! -d "$ENGINE_DIR/d3dmetal" ] && [ -n "$(gptk_find)" ]; then cmd_gptk_import || warn "D3DMetal을 가져오지 못했어요."; fi
-  [ -d "$ENGINE_DIR/d3dmetal" ] || { warn "D3DMetal이 없어서 DXMT(DX11 전용)로 둬요. UE5 DX12 게임에는 GPTK가 필요해요."; cmd_set engine dxmt >/dev/null; }
+  if ! engine_d3dmetal_ready && [ -n "$(gptk_find)" ]; then cmd_gptk_import || warn "D3DMetal을 가져오지 못했어요."; fi
+  engine_d3dmetal_ready || { warn "D3DMetal이 없어서 DXMT(DX11 전용)로 둬요. UE5 DX12 게임에는 GPTK가 필요해요."; cmd_set engine dxmt >/dev/null; }
   engine_apply "$(setting engine)"
   echo "엔진: $(engine_current)"
   echo "준비 끝. 다음: install <설치파일.exe> 또는 link-game <폴더> → probe → play"
@@ -2392,7 +2463,7 @@ cmd_play_watch() {
 # (게임하는 동안 전체 CPU의 4분의 1쯤). 게임하는 동안은 macOS 백그라운드 우선순위(taskpolicy -b)로 내려 두고,
 # 게임이 꺼지거나 사용자가 실행기 창을 열면 되돌려요. 멈추지는 않아서 실행기는 계속 돌아요. 게임 프로세스는 건드리지 않아요.
 # Program Files의 Launcher.exe는 잠깐 뜨는 껍데기이고, 실제 실행기는 버전 폴더(예: 1.2.8.2345) 안의 SilverPalaceLauncherGlobal.exe예요.
-LAUNCHER_EXE_PAT='SilverPalaceLauncherGlobal\.exe|SilverPalaceLauncherGlobal.Launcher\.exe'
+LAUNCHER_EXE_PAT='SilverPalaceLauncher(Global|CN)\.exe|SilverPalaceLauncher(Global|CN)\.Launcher\.exe'
 launcher_bg() { # <1|0>
   local p flag=-B
   [ "$1" = 1 ] && flag=-b

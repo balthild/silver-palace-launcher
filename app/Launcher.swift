@@ -322,6 +322,9 @@ final class Runner: ObservableObject {
     var installer: String { status["installer"] ?? "" }
     var running: Bool { status["running"] == "1" }
     var aceBuiltin: Bool { (status["ace"] ?? "").hasPrefix("내장") }
+    var runtimeARM64: Bool { status["runtime_arch"] == "arm64" }
+    var macOSTooOld: Bool { runtimeARM64 ? ProcessInfo.processInfo.operatingSystemVersion.majorVersion < 15 : MacNotice.tooOld }
+    var macOSNoticeNeeded: Bool { runtimeARM64 ? ProcessInfo.processInfo.operatingSystemVersion.majorVersion < 15 : MacNotice.belowRecommended }
     /// The launcher uses one Wine, Silver Wine. A newer one is due when silverctl says so (runtime_update=1);
     /// a Wine installed with `install-runtime --from` is the user's own build and is never replaced on its own.
     var runtimeUpdate: Bool { status["runtime_update"] == "1" }
@@ -410,7 +413,7 @@ final class Runner: ObservableObject {
             let size = Fmt.memory(mb * 1_048_576)
             var text = String(localized: "게임 창이 뜨기 전에 게임이 메모리를 \(size) 넘게 써서, 맥이 멈추기 전에 껐어요. 문제 보고를 보내 주면 원인을 찾는 데 도움이 돼요.")
             var actions: [(title: String, run: () -> Void)] = [(title: String(localized: "문제 보고…"), run: { self.makeReport() })]
-            if MacNotice.tooOld {   // 이 증상은 macOS 26.2에서 보고됐어요: 업데이트를 먼저 권해요
+            if macOSTooOld {   // 이 증상은 macOS 26.2에서 보고됐어요: 업데이트를 먼저 권해요
                 text += " " + MacNotice.text
                 actions.insert((title: String(localized: "소프트웨어 업데이트 열기"), run: { MacNotice.openSoftwareUpdate() }), at: 0)
             }
@@ -529,7 +532,7 @@ final class Runner: ObservableObject {
     func play() {
         // macOS 27보다 낮으면 게임시작 전에 한 번 알려요 (26.2 이하는 안 켜졌다는 보고, 그 위는 27 권장).
         // ‘그래도 게임시작’을 고르면 이 macOS 버전에서는 다시 묻지 않아요.
-        if MacNotice.belowRecommended, UserDefaults.standard.string(forKey: "oldMacAck") != MacNotice.versionText {
+        if macOSNoticeNeeded, UserDefaults.standard.string(forKey: "oldMacAck") != MacNotice.versionText {
             showNotice(MacNotice.text, actions: [
                 (title: String(localized: "소프트웨어 업데이트 열기"), run: { MacNotice.openSoftwareUpdate() }),
                 (title: String(localized: "그래도 게임시작"), run: {
@@ -978,13 +981,28 @@ final class Runner: ObservableObject {
     func importGPTK() {
         // 처음 가져올 때 받은 디스크 이미지를 이미 열어 두었으면 고를 것 없이 거기서 가져와요
         // (다시 가져올 때는 새로 받은 파일을 고를 수 있게 늘 물어요)
+        if !gptkOK && runtimeARM64 {
+            let fm = FileManager.default
+            for app in ["/Applications/CrossOver Preview.app", "/Applications/CrossOver.app"] {
+                let gptk = app + "/Contents/SharedSupport/CrossOver/lib/apple_gptk"
+                if fm.fileExists(atPath: gptk + "/wine/aarch64-windows/d3d12.dll") {
+                    run(["gptk-import", gptk])
+                    return
+                }
+            }
+        }
         if !gptkOK, let v = (try? FileManager.default.contentsOfDirectory(atPath: "/Volumes"))?
             .first(where: { $0.hasPrefix("Evaluation environment for Windows games") }) {
             run(["gptk-import", "/Volumes/" + v])
             return
         }
-        if let p = pick(folder: false, types: [UTType(filenameExtension: "dmg") ?? .diskImage],
-                        prompt: String(localized: "Evaluation environment for Windows games 디스크 이미지"), start: NSHomeDirectory() + "/Downloads") {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowedContentTypes = [UTType(filenameExtension: "dmg") ?? .diskImage, .applicationBundle, .folder]
+        panel.message = String(localized: "Evaluation environment for Windows games 디스크 이미지")
+        panel.directoryURL = URL(fileURLWithPath: runtimeARM64 ? "/Applications" : NSHomeDirectory() + "/Downloads")
+        if panel.runModal() == .OK, let p = panel.url?.path {
             run(["gptk-import", p])
         }
     }
@@ -1176,8 +1194,10 @@ final class OfficialArt: ObservableObject {
         let users = home.appendingPathComponent("prefix/drive_c/users")
         let fm = FileManager.default
         for u in (try? fm.contentsOfDirectory(atPath: users.path)) ?? [] {
-            let t = users.appendingPathComponent(u).appendingPathComponent("AppData/Roaming/SilverPalaceLauncherGlobal/template")
-            if fm.fileExists(atPath: t.appendingPathComponent("manifest.json").path) { return t }
+            for dir in ["SilverPalaceLauncherGlobal", "SilverPalaceLauncherCN"] {
+                let t = users.appendingPathComponent(u).appendingPathComponent("AppData/Roaming/\(dir)/template")
+                if fm.fileExists(atPath: t.appendingPathComponent("manifest.json").path) { return t }
+            }
         }
         return nil
     }
