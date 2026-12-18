@@ -248,7 +248,10 @@ wine_env() {
   # MetalFX: D3DMetal일 때만 넘기고, 끄면 아무것도 넘기지 않아요
   if metalfx_active; then extra+=(D3DM_ENABLE_METALFX=1); fi
   if [ "$(runtime_arch)" = arm64 ]; then
-    extra+=(FEX_HIDEHYPERVISORBIT=1)
+    extra+=(FEX_HIDEHYPERVISORBIT=1 FINEWINE_RAW_MOUSE="${FINEWINE_RAW_MOUSE:-1}")
+    if [ -n "${FINEWINE_MOUSE_SCALE:-}" ]; then
+      extra+=(FINEWINE_MOUSE_SCALE="$FINEWINE_MOUSE_SCALE")
+    fi
     if [ -f "$WINE_DIR/lib/external/D3DMetal.framework/D3DMetal" ]; then
       extra+=(D3DMETAL_FRAMEWORK_PATH="$WINE_DIR/lib/external/D3DMetal.framework/D3DMetal")
     fi

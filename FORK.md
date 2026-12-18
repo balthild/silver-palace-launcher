@@ -80,6 +80,20 @@ The fix serializes decryption and FEX notification per 16 KB host page:
 - Reuses existing non-Metal `client_surface` entries per `HWND` in `finewine_dxmt_get_win_data` instead of creating orphaned surfaces on every call, releasing them only when the window is destroyed (`finewine_dxmt_destroy_window` in `macdrv_DestroyWindow`) or evicted on `finewine_dxmt_release_metal_view`.
 - Calls `finewine_dxmt_update_views` from `macdrv_WindowPosChanged`, updating client view layout cleanly so fullscreen-to-windowed transitions do not crop content or misalign mouse hitboxes.
 
+### 3.5 Mouse Camera Sensitivity in Retina Mode (`dlls/winemac.drv/`)
+
+Unlike some Unity games that scale cursor/camera handling with `LogPixels`, UE5 camera rotation reads `WM_INPUT` raw deltas or hidden-cursor relative moves. Increasing `LogPixels` to `192` therefore had no effect on slow camera turning in Retina mode on either external mice or trackpads.
+
+Two issues inside `winemac.drv` caused the slowdown:
+
+- `cocoa_gcmouse.m` forwarded raw `GCMouseInput` deltas directly to `wineserver` without multiplying by `retina_on ? 2.0 : 1.0`, unlike `cocoa_app.m`'s non-`GCMouse` relative move path.
+- FineWine defaults `FINEWINE_RAW_MOUSE` to `0`, so frequent `SetCursorPos` recenter warps inside `cocoa_app.m` triggered WindowServer warps and discarded queued mouse move events with timestamps `<= lastSetCursorPositionTime`.
+
+The fix patches four files (`macdrv_cocoa.h`, `macdrv_main.c`, `cocoa_gcmouse.m`, `cocoa_app.m`):
+
+- Adds `mouse_scale` (default `1.0`, configurable via `FINEWINE_MOUSE_SCALE` in `[0.1, 10.0]`).
+- Multiplies relative mouse-look deltas in both `cocoa_gcmouse.m` and `cocoa_app.m` by `(retina_on ? 2.0 : 1.0) * mouse_scale`, leaving absolute UI pointer positions and clicks unchanged.
+
 ## 4. Graphics Engine: DXMT vs. Apple D3DMetal 4.0b4 (ARM64X)
 
 ### 4.1 Rendering Differences
@@ -124,6 +138,7 @@ Setting `HKCU\Software\Wine\X11 Driver\EmulateModeset = Y` in `apply_settings()`
 - **`spwin.exe` DPI mismatch**: When `LogPixels=192`, `SilverPalaceLauncherCN.exe` (Qt6, Per-Monitor DPI Aware v2) renders at `2592x1472`. Previously `spwin.exe` was DPI-unaware, so `wineserver`'s `get_window_rectangles` scaled `GetClientRect` down to `1296x736`. `press()` then posted raw unscaled `WM_LBUTTONDOWN` coordinates `(1122, 588)`, missing the Start Game button at `(0.866, 0.80)`.
   - Fixed in `app/spwin.c` via `init_dpi()` (dynamically calling `SetProcessDpiAwarenessContext((HANDLE)-4)` with fallback to `SetProcessDPIAware()`) and `get_native_client_rect()` (temporarily matching the thread DPI context to `GetWindowDpiAwarenessContext(hwnd)` around `GetClientRect`).
 - **Tray context menu hiding**: Qt6 tray context menus (`class=Qt693QWindowPopupSaveBits`) report `owned=0`, causing `spwin.exe /start`'s 100 ms loop to count them as unhidden launcher windows and immediately hide them. Added `is_popup_menu()` in `app/spwin.c` to skip classes containing `Popup` or equal to `#32768` in `HIDE`/`SHOW`/`PICK` modes.
+- **ARM64 mouse-look env**: `wine_env()` in `silverctl.sh` enables `FINEWINE_RAW_MOUSE="${FINEWINE_RAW_MOUSE:-1}"` on `arm64` runtimes and passes through `FINEWINE_MOUSE_SCALE` when set.
 
 ### 5.3 `tpshell` (`WINE_SILVER_TPSHELL`)
 
@@ -194,6 +209,6 @@ Notes:
 - **Remotes**: `upstream` points to `SELCORE/silver-palace-launcher` and `origin` points to the fork repository.
 - **Expected conflict hotspots**: Upstream changes to `wine_env()`, `engine_apply()`, and `cmd_status()` in [silverctl.sh](silverctl.sh) as well as [app/Launcher.swift](app/Launcher.swift) `Runner` helpers and `importGPTK()`.
 - **Post-merge invariants to check**:
-  - `wine_env()` still uses subshell `export` + `exec` (so SIP does not strip `DYLD_INSERT_LIBRARIES`), gates invisible `record=full` HUD to `macos_major >= 26`, preserves `FEX_HIDEHYPERVISORBIT=1` and `D3DMETAL_FRAMEWORK_PATH`, and keeps `$WINE_DIR/lib/external` first in `DYLD_FALLBACK_LIBRARY_PATH` when `runtime_arch == arm64`.
+  - `wine_env()` still uses subshell `export` + `exec` (so SIP does not strip `DYLD_INSERT_LIBRARIES`), gates invisible `record=full` HUD to `macos_major >= 26`, preserves `FEX_HIDEHYPERVISORBIT=1`, `FINEWINE_RAW_MOUSE="${FINEWINE_RAW_MOUSE:-1}"`, `FINEWINE_MOUSE_SCALE` passthrough, and `D3DMETAL_FRAMEWORK_PATH`, and keeps `$WINE_DIR/lib/external` first in `DYLD_FALLBACK_LIBRARY_PATH` when `runtime_arch == arm64`.
   - `cmd_gptk_import()` skips `libcrossarchitecture.*`, and `d3dmetal_pick()` allows version `4` on `arm64` macOS 15+ while rejecting `x86_64`-only version `3`.
   - `check-strings.py`, universal `file ...spvram.dylib`, `./build-app.sh`, and `./silverctl.sh diagnose` (`rosetta|ok|FEX`, `graphics|ok|D3DMetal 4.0b4`) all pass after rebuilding.

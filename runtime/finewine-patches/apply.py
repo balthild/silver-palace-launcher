@@ -811,12 +811,86 @@ def patch_winemac_window_c(s: str) -> str:
     return s
 
 
+def patch_winemac_cocoa_h(s: str) -> str:
+    if "extern double mouse_scale;" in s:
+        return s
+    return replace_once(
+        s,
+        "extern bool raw_mouse;",
+        "extern bool raw_mouse;\nextern double mouse_scale;",
+        "macdrv_cocoa.h mouse_scale declaration",
+    )
+
+
+def patch_winemac_main_c(s: str) -> str:
+    if "FINEWINE_MOUSE_SCALE" in s:
+        return s
+    s = replace_once(
+        s,
+        "bool raw_mouse = false;",
+        "bool raw_mouse = false;\ndouble mouse_scale = 1.0;",
+        "macdrv_main.c mouse_scale definition",
+    )
+    target = (
+        "        const char *value = getenv(\"FINEWINE_RAW_MOUSE\");\n"
+        "        raw_mouse = value && !strcmp(value, \"1\");\n"
+        "    }"
+    )
+    replacement = (
+        "        const char *value = getenv(\"FINEWINE_RAW_MOUSE\");\n"
+        "        raw_mouse = value && !strcmp(value, \"1\");\n"
+        "    }\n"
+        "\n"
+        "    {\n"
+        "        const char *value = getenv(\"FINEWINE_MOUSE_SCALE\");\n"
+        "        if (value && *value)\n"
+        "        {\n"
+        "            char *end = NULL;\n"
+        "            double v = strtod(value, &end);\n"
+        "            if (end != value && !*end && v >= 0.1 && v <= 10.0)\n"
+        "                mouse_scale = v;\n"
+        "        }\n"
+        "    }"
+    )
+    return replace_once(s, target, replacement, "macdrv_main.c FINEWINE_MOUSE_SCALE env")
+
+
+def patch_winemac_gcmouse_m(s: str) -> str:
+    if "mouse_scale" in s:
+        return s
+    target = (
+        "        remainder_x += delta_x;\n"
+        "        remainder_y -= delta_y;"
+    )
+    replacement = (
+        "        double scale = (retina_on ? 2.0 : 1.0) * mouse_scale;\n"
+        "        remainder_x += delta_x * scale;\n"
+        "        remainder_y -= delta_y * scale;"
+    )
+    return replace_once(s, target, replacement, "cocoa_gcmouse.m retina and mouse_scale")
+
+
+def patch_winemac_app_m(s: str) -> str:
+    if "mouse_scale" in s:
+        return s
+    return replace_once(
+        s,
+        "double scale = retina_on ? 2 : 1;",
+        "double scale = (retina_on ? 2.0 : 1.0) * mouse_scale;",
+        "cocoa_app.m mouse_scale",
+    )
+
+
 def patch_wine_src(wine_dir: str) -> None:
     targets = [
         ("dlls/ntdll/ntdll_misc.h", patch_ntdll_misc_h),
         ("dlls/ntdll/signal_arm64ec.c", patch_signal_arm64ec_c),
         ("dlls/ntdll/exception.c", patch_exception_c),
         ("dlls/winemac.drv/window.c", patch_winemac_window_c),
+        ("dlls/winemac.drv/macdrv_cocoa.h", patch_winemac_cocoa_h),
+        ("dlls/winemac.drv/macdrv_main.c", patch_winemac_main_c),
+        ("dlls/winemac.drv/cocoa_gcmouse.m", patch_winemac_gcmouse_m),
+        ("dlls/winemac.drv/cocoa_app.m", patch_winemac_app_m),
     ]
     for rel, fn in targets:
         p = os.path.join(wine_dir, rel)
