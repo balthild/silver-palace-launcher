@@ -60,6 +60,43 @@ static HWND best; static LONG best_area; static int shown;
 #define MAX_CAND 32
 static HWND cand[MAX_CAND]; static LONG cand_area[MAX_CAND]; static int ncand;
 
+typedef HANDLE dpi_ctx_t;
+typedef BOOL (WINAPI *set_proc_dpi_fn)(dpi_ctx_t);
+typedef dpi_ctx_t (WINAPI *set_thr_dpi_fn)(dpi_ctx_t);
+typedef dpi_ctx_t (WINAPI *get_wnd_dpi_fn)(HWND);
+static set_thr_dpi_fn fn_set_thr_dpi;
+static get_wnd_dpi_fn fn_get_wnd_dpi;
+
+static void init_dpi(void)
+{
+    HMODULE u = GetModuleHandleW(L"user32.dll");
+    set_proc_dpi_fn set_proc = u ? (set_proc_dpi_fn)(void *)GetProcAddress(u, "SetProcessDpiAwarenessContext") : NULL;
+    fn_set_thr_dpi = u ? (set_thr_dpi_fn)(void *)GetProcAddress(u, "SetThreadDpiAwarenessContext") : NULL;
+    fn_get_wnd_dpi = u ? (get_wnd_dpi_fn)(void *)GetProcAddress(u, "GetWindowDpiAwarenessContext") : NULL;
+    /* DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 == (HANDLE)-4 */
+    if (!set_proc || !set_proc((dpi_ctx_t)(INT_PTR)-4))
+        SetProcessDPIAware();
+}
+
+static void get_native_client_rect(HWND w, RECT *r)
+{
+    dpi_ctx_t prev = NULL, ctx = NULL;
+    if (fn_get_wnd_dpi && fn_set_thr_dpi)
+    {
+        ctx = fn_get_wnd_dpi(w);
+        if (ctx) prev = fn_set_thr_dpi(ctx);
+    }
+    GetClientRect(w, r);
+    if (prev) fn_set_thr_dpi(prev);
+}
+
+static BOOL is_popup_menu(HWND hwnd)
+{
+    wchar_t cls[64] = L"";
+    GetClassNameW(hwnd, cls, ARRAYSIZE(cls));
+    return wcsstr(cls, L"Popup") != NULL || !wcscmp(cls, L"#32768");
+}
+
 static const wchar_t *targets[] = { L"SilverPalaceLauncherGlobal.exe", L"SilverPalaceLauncherCN.exe", L"Launcher.exe", NULL };
 static const wchar_t *games[] = { L"SilverPalaceClient-Win64-Shipping.exe", L"SilverPalaceClient.exe", NULL };
 
@@ -210,15 +247,18 @@ static BOOL CALLBACK each_window(HWND hwnd, LPARAM unused)
        본 창·알림 창 찾기(PICK)와 목록에는 보이는 딸린 창도 넣어요 (기기 사양 알림 같은 창이 딸린 창이에요). */
     owned = GetWindow(hwnd, GW_OWNER) || GetParent(hwnd);
     if (owned && (!visible || mode == HIDE || mode == SHOW)) return TRUE;
+    if (mode != LIST && is_popup_menu(hwnd)) return TRUE;
 
     switch (mode)
     {
     case LIST:
     {
         wchar_t title[256] = L"", cls[256] = L"";
+        RECT r;
+        get_native_client_rect(hwnd, &r);
         GetWindowTextW(hwnd, title, 256);
         GetClassNameW(hwnd, cls, 256);
-        out(L"%p visible=%d hidden_by_us=%d class=%ls title=[%ls]\n", (void *)hwnd, visible, GetPropW(hwnd, L"spwin.hidden") != NULL, cls, title);
+        out(L"%p visible=%d hidden_by_us=%d size=%ldx%ld class=%ls title=[%ls]\n", (void *)hwnd, visible, GetPropW(hwnd, L"spwin.hidden") != NULL, (long)(r.right - r.left), (long)(r.bottom - r.top), cls, title);
         count++;
         break;
     }
@@ -229,7 +269,7 @@ static BOOL CALLBACK each_window(HWND hwnd, LPARAM unused)
         /* 보이는 창이나 우리가 숨긴 창 가운데 가장 큰 것이 본 창이에요 */
         if (visible || GetPropW(hwnd, L"spwin.hidden"))
         {
-            RECT r; GetClientRect(hwnd, &r);
+            RECT r; get_native_client_rect(hwnd, &r);
             LONG cw = r.right - r.left, ch = r.bottom - r.top, a = cw * ch;
             if (jotting) jot(hwnd, visible, owned, cw, ch);
             if (visible && !owned) shown++;
@@ -264,7 +304,7 @@ static void press(HWND w, double fx, double fy)
 {
     RECT r; LPARAM at;
 
-    GetClientRect(w, &r);
+    get_native_client_rect(w, &r);
     at = MAKELPARAM((int)(fx * (r.right - r.left)), (int)(fy * (r.bottom - r.top)));
     PostMessageW(w, WM_MOUSEMOVE, 0, at);
     Sleep(80);
@@ -290,7 +330,7 @@ static BOOL CALLBACK each_game_window(HWND hwnd, LPARAM unused)
     if (!IsWindowVisible(hwnd) || GetWindow(hwnd, GW_OWNER) || GetParent(hwnd)) return TRUE;
     GetWindowThreadProcessId(hwnd, &pid);
     if (!id_in(pid, game_ids, ngame)) return TRUE;
-    GetClientRect(hwnd, &r);
+    get_native_client_rect(hwnd, &r);
     /* 게임 본 창만 셀게요 (작은 시작 그림 창은 빼요) */
     if (r.right - r.left < 800 || r.bottom - r.top < 450) return TRUE;
     game_win = hwnd; game_w = r.right - r.left; game_h = r.bottom - r.top;
@@ -448,6 +488,7 @@ int wmain(int argc, wchar_t **argv)
 {
     int m = LIST;
 
+    init_dpi();
     show_flag = _wgetenv(L"SPWIN_SHOW_FLAG");
     if (argc > 6 && !_wcsicmp(argv[1], L"/start"))
         return start(_wtof(argv[2]), _wtof(argv[3]), _wtof(argv[4]), _wtof(argv[5]), _wtoi(argv[6]), argc > 7 ? argv[7] : NULL);
