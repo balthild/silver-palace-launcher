@@ -241,7 +241,7 @@ wine_env() {
   # 기록 수준(record)이 full이면 HUD를 투명하게(MTL_HUD_OPACITY=0) 띄우고 메뉴 막대의 Metal HUD 메뉴도 빼요.
   # 메인 화면의 평균 FPS가 이 기록에서 나와요. light(최소)면 투명 HUD도, 1분마다 재는 성능 기록도 없이 플레이 시간만 적어요.
   if [ $hud = 1 ]; then extra+=(MTL_HUD_LOG_ENABLED=1)
-  elif [ "$(setting record)" = full ]; then hud=1; extra+=(MTL_HUD_LOG_ENABLED=1 MTL_HUD_OPACITY=0 MTL_HUD_DISABLE_MENU_BAR=1); fi
+  elif [ "$(setting record)" = full ] && [ "$(macos_major)" -ge 26 ]; then hud=1; extra+=(MTL_HUD_LOG_ENABLED=1 MTL_HUD_OPACITY=0 MTL_HUD_DISABLE_MENU_BAR=1); fi
   # 실버 와인의 tpshell 우회(텐센트 보호 모듈): 설정 값을 늘 그대로 넘겨요 (1 켬, 0 끔). 값이 없을 때 sp1은 켜고
   # sp2부터는 꺼서, 꼭 적어 보내야 어느 판에서나 똑같이 움직여요. 다른 런타임은 이 값을 무시해요.
   if [ "$(setting tpshell)" = 1 ]; then extra+=(WINE_SILVER_TPSHELL=1); else extra+=(WINE_SILVER_TPSHELL=0); fi
@@ -509,7 +509,9 @@ cmd_gptk_import() { # [dmg | 볼륨 | 폴더]
     mkdir -p "$out/$d"
     for f in "$lib/wine/$d"/*; do
       [ -e "$f" ] || [ -L "$f" ] || continue
-      n="$(basename "$f")"; cp -P "$f" "$out/$d/${n/nvngx-on-metalfx/nvngx}"
+      n="$(basename "$f")"
+      case "$n" in libcrossarchitecture.*) continue ;; esac
+      cp -P "$f" "$out/$d/${n/nvngx-on-metalfx/nvngx}"
       archs=1
     done
   done
@@ -543,6 +545,10 @@ d3dmetal_pick() {
   local v t a s l m o
   while read -r v t a s l m o; do
     [ "$v" = "$1" ] || continue
+    if [ "$(runtime_arch)" = arm64 ]; then
+      [ "$v" = 4 ] || return 1
+      o=15
+    fi
     D3DMETAL_TAG="$t"; D3DMETAL_ARCHIVE="$a"; D3DMETAL_SHA256="$s"; D3DMETAL_LICENSE_SHA256="$l"; D3DMETAL_MB="$m"
     D3DMETAL_URL="https://github.com/SELCORE/silver-palace-launcher/releases/download/$t/$a"
     D3DMETAL_LICENSE_URL="https://github.com/SELCORE/silver-palace-launcher/releases/download/$t/License.rtf"
@@ -552,10 +558,7 @@ d3dmetal_pick() {
   return 1
 }
 # 이 맥에서 받을 수 있는 판 (쉼표로)
-d3dmetal_dl_list() {
-  [ "$(runtime_arch)" = arm64 ] && { echo ""; return 0; }
-  local v out=""; for v in 4 3; do d3dmetal_pick "$v" && out="${out:+$out,}$v"; done; echo "$out"
-}
+d3dmetal_dl_list() { local v out=""; for v in 4 3; do d3dmetal_pick "$v" && out="${out:+$out,}$v"; done; echo "$out"; }
 d3dmetal_dl_ready() { [ -n "$(d3dmetal_dl_list)" ]; }
 d3dmetal_default_ver() { if d3dmetal_pick 4; then echo 4; else echo 3; fi; }
 d3dmetal_license_file() { # <판>  받은 사용권 파일 경로를 찍어요 (체크섬 확인)
