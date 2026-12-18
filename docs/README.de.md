@@ -19,7 +19,7 @@ Inoffizielles Projekt ohne Verbindung zu Elementa Games, Apple oder CodeWeavers.
 
 ### Erwartete Mac-Ausstattung (Schätzungen)
 
-Das sind Schätzungen, keine getesteten Grenzen: Bisher wurde nur ein Mac getestet, und nur bis zum Titelbildschirm (die Server öffnen am 14. Dezember 2026). Das Spiel ist ein Windows-PC-Spiel, das über Wine und Rosetta 2 läuft. Ein Mac braucht daher mehr, als die offiziellen Windows-Anforderungen (Minimum GTX 1060 und 12 GB RAM, empfohlen RTX 3060 und 16 GB) vermuten lassen. Berichte von anderen Macs sind willkommen.
+Das sind Schätzungen, keine getesteten Grenzen. Sie richten sich nach den Berichten in der Tabelle [Mac-Kompatibilität](#mac-kompatibilität-bisherige-berichte) unten, in die Zahlen aus Feld und Kampf kommen, sobald Spieler sie schicken. Das Spiel ist ein Windows-PC-Spiel, das über Wine und Rosetta 2 läuft; ein Mac braucht daher mehr, als die offiziellen Windows-Anforderungen (mindestens GTX 1060 und 12 GB RAM, empfohlen RTX 3060 und 16 GB) vermuten lassen.
 
 | | Minimum (Schätzung) | Empfohlen (Schätzung) | Getestet |
 |---|---|---|---|
@@ -29,6 +29,24 @@ Das sind Schätzungen, keine getesteten Grenzen: Bisher wurde nur ein Mac getest
 | Freier Speicher | 115 GB für das Spiel + etwa 1 GB für Wine | Ebenso, plus Platz für Patches | |
 | Silver Wine | Low-Spec (etwa 56 MB Download, etwa 1 GB weniger auf der Festplatte; nicht schneller) | Standard | Beide |
 | Einstellungen | Niedrige Qualität, Upscaler an, 30-FPS-Limit | Hohe Qualität, DLSS (MetalFX), 60 FPS | Titelbildschirm in 3600x2338, hohe Qualität: 60 FPS bei 60 Hz (GPU etwa 12 ms pro Bild); 107-120 FPS bei 120 Hz mit DLSS (MetalFX). Das Spiel nutzte bei 60 FPS etwa 2,2-2,8 GB Speicher und 1,5-2,5 CPU-Kerne |
+
+### Mac-Kompatibilität (bisherige Berichte)
+
+Was Spieler und der Entwickler auf ihren eigenen Macs gesehen haben. Eine Zeile pro Bericht; ein Mac, der fehlt, kann trotzdem laufen.
+
+| Mac | Chip | Speicher | macOS | Grafik | Ergebnis | Details | Quelle |
+|---|---|---|---|---|---|---|---|
+| MacBook Pro (Mac17,9) | M5 Pro, 16-core GPU | 24 GB | 27.0.1 | DXMT | ✅ Spielbar | Spiel am 14.12., gemessen mit Metal HUD (Szenen nicht notiert, Bilder bei 60 gedeckelt): im Schnitt 50-58 FPS; in den längeren Sitzungen lag die schlechteste Sekunde bei 10-36 FPS. Der Prozessspeicher laut Metal HUD erreichte höchstens etwa 16 GB | Entwickler |
+| Mac17,2 | M5 | 16 GB | 27.2.1 | D3DMetal 4.0 beta 4 | ✅ Spielbar | Derselbe Mac wie in der 26.2-Zeile, nach dem macOS-Update. Webseiten im Spiel (User Center) beendeten das Spiel unter DX11 bis v0.3.32 | [#6](https://github.com/SELCORE/silver-palace-launcher/issues/6), [#12](https://github.com/SELCORE/silver-palace-launcher/issues/12) |
+| Mac mini | M6 (as reported) | 16 GB | 27.2 | D3DMetal 4.0 beta 4 | ✅ Spielbar | 4K-Bildschirm mit Skalierung 1x: 3840x2160 mit MetalFX seit v0.3.21 | [#8](https://github.com/SELCORE/silver-palace-launcher/issues/8) |
+| Mac16,9 | M4 Max | 64 GB | 27.2.1, 26.6.2 | DXMT, D3DMetal 3.0 | ⚠️ Spielbar, mit einem Problem | Das Spielfenster öffnet sich auf beiden. Die Anmeldung klappte erst, nachdem der Standardbrowser von Safari auf Chrome umgestellt wurde | [#7](https://github.com/SELCORE/silver-palace-launcher/issues/7) |
+| MacBook Pro | M5 Max, 32-core GPU | — | 27.2.1 | D3DMetal 3.0 | ⚠️ Spielbar, mit einem Problem | 4K Sehr hoch mit DLSS Qualität: GPU-Hänger in einer Dialogszene nach etwa 15 Minuten. Kein Problem mit MetalFX aus und volumetrischem Nebel und Licht auf Mittel | Reddit |
+| — | M4 Pro | — | 27.2.1 | D3DMetal, DX11 | ⚠️ Spielbar, mit einem Problem | Die Anmeldeseite im Spiel blieb unter DX11 schwarz. Kein Problem mit DirectX auf Automatisch oder DX12 | Discord |
+| Mac17,3 | M5 | 16 GB | 26.6.2 | DXMT | ✅ Spielbar | Die Person hat gespielt und sagt, es lief flüssig | [#11](https://github.com/SELCORE/silver-palace-launcher/issues/11) |
+| Mac17,2 | M5 | 16 GB | 26.2 | DXMT, D3DMetal | ❌ Kein Spielfenster | Der Speicher wächst um etwa 125 MB pro Sekunde und das Fenster öffnet sich nie, mit beiden Engines | [#5](https://github.com/SELCORE/silver-palace-launcher/issues/5), [#6](https://github.com/SELCORE/silver-palace-launcher/issues/6) |
+| Mac16,6 | M4 Max | 36 GB | 15.5 | D3DMetal 3.0 | ❌ Kein Spielfenster | Der Speicher wächst um etwa 100 MB pro Sekunde bis 27 GB und das Fenster öffnet sich nie | [#9](https://github.com/SELCORE/silver-palace-launcher/issues/9) |
+
+Noch keine Berichte: macOS 26.3 bis 26.5, Macs mit 8 GB, M1- und M2-Chips sowie FPS und Speicher in Feld und Kampf. **Deinen Mac hinzufügen:** Schalte **Einstellungen > Grafik > Metal HUD** ein, spiele eine Weile mit dem Spiel im Vordergrund und wähle dann **Problem melden > Läuft: Ergebnisse meines Macs teilen**. Der Bericht enthält deinen Mac, macOS und die Einstellungen sowie Speicher, CPU und FPS jeder Minute der letzten Partie (die ersten 5 Minuten nach dem Öffnen des Fensters, meist Titel und Anmeldung, werden getrennt gezählt). Ohne Metal HUD stehen nur Speicher und CPU darin.
 
 ## Installation
 

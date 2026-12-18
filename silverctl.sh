@@ -4,6 +4,9 @@
 #
 #   ./silverctl.sh setup                 Wine 런타임 + Windows 환경을 준비해요 (처음 한 번)
 #   ./silverctl.sh gptk-import [dmg]     Apple GPTK(Evaluation environment for Windows games)에서 D3DMetal을 가져와요
+#   ./silverctl.sh d3dmetal-license [4|3]   이 저장소 릴리스에 올린 D3DMetal의 Apple 사용권을 글로 보여 줘요
+#   ./silverctl.sh get-d3dmetal --accept [4|3]   사용권에 동의하고 그 판의 D3DMetal(GPTK redist)을 받아서 가져와요
+#                                        (4는 macOS 27부터. 판을 안 주면 이 맥에서 받을 수 있는 가장 새 판)
 #   ./silverctl.sh engine [d3dmetal|dxmt]  그래픽 엔진 보기 / 바꾸기 (UE5 DX12 게임은 d3dmetal)
 #   ./silverctl.sh install-runtime [--from <tar.xz>]   Wine을 실버 와인 최신판으로 그 자리에서 바꿔요 (Wine은 하나만 둬요,
 #                                        --from: 직접 빌드한 꾸러미. 그런 Wine은 런처가 알아서 바꾸지 않아요)
@@ -47,6 +50,8 @@
 #       mem_guard(0/1, 게임 창이 뜨기 전에 Wine 메모리가 맥 메모리의 70%를 넘으면 게임을 꺼요. 지금 값은 ./silverctl.sh memory)
 #       pad_icons(game/ps/xbox, 게임 안 컨트롤러 버튼 그림. game은 게임 기본으로 두고, ps와 xbox는 그 그림으로 고정해요)
 #       web_gpu(0/1, 게임 안 웹 화면(User Center, 로그인 창)을 GPU로 그려요. 0이면 Engine.ini에 r.CEFGPUAcceleration=0을 적어요)
+#       metal4(0/1, D3DMetal 4부터 있는 Metal 4 방식. 0이면 D3DM_MTL4=0을 넘겨 Metal 3 방식으로 그려요)
+#       vram_cap(0/1, 기본 0. 켜면 메모리 16GB 이하 맥에서 D3DMetal이 게임에 알려 주는 그래픽 메모리를 맥 메모리의 절반으로 줄여요)
 #       wine_log(0/1/2, 진단 기록: 게임을 켤 때 Wine과 DXMT가 하는 일을 실행기 로그에 적어요. 2는 1과 같아요. 느려져요)
 set -euo pipefail
 
@@ -66,17 +71,24 @@ GFX_BK="$WINE_DIR/.silver/dxmt-backup"
 # 기본 런타임: 실버 팰리스용으로 빌드한 실버 와인 (맥에서 runtime/build-wine.sh로 빌드하고 runtime/release-wine-mac.sh가
 # 이 저장소 릴리스에 올려요).
 # ACE 패치가 처음부터 들어 있어요 (wine/.silver-wine에 ace=builtin).
-RUNTIME_TAG="wine-sp12"
-RUNTIME_NAME="silver-wine-cx26.3.0-dxmt0.80-sp12"
+RUNTIME_TAG="wine-sp13"
+RUNTIME_NAME="silver-wine-cx26.3.0-dxmt0.80-sp13"
 RUNTIME_URL="https://github.com/SELCORE/silver-palace-launcher/releases/download/$RUNTIME_TAG/$RUNTIME_NAME.tar.xz"
-RUNTIME_SHA256="0554929a6be10aa7f3e7ced72174f017911bc5cd81ddbbc38fffe814db34f60a"
+RUNTIME_SHA256="b65ac6bdf3d0ff0a5071ee6a2e2058f2de0776a671c4cc8dec1b884601a43952"
 RUNTIME_MB=295   # 받는 크기 (안내 글용)
 # 저사양 런타임: 같은 실버 와인에서 덜 쓰는 부분을 덜어 낸 가벼운 판 (설정 runtime_flavor=lite). 체크섬이 비어 있으면
 # 아직 없는 거예요. 고르면 Wine 하나를 그 자리에서 바꿔 끼우고, 받은 압축 파일은 cache/에 남아 다시 바꿀 때 써요.
-LITE_TAG="wine-sp12-lite"
-LITE_NAME="silver-wine-cx26.3.0-dxmt0.80-sp12-lite"
-LITE_SHA256="2cb2cf4efca2253ca380e2d01c4ed069effad1d47bb2e98c94e93b878f2111fe"
+LITE_TAG="wine-sp13-lite"
+LITE_NAME="silver-wine-cx26.3.0-dxmt0.80-sp13-lite"
+LITE_SHA256="1254e0219a08b8ef90428d5389ab3ea7acc345b00e0ad50ad57bc604b98a8b48"
 LITE_MB=56
+# D3DMetal (Apple GPTK의 redist 폴더를 고치지 않고 묶은 것 + Apple 사용권). Apple 사용권 2A(iii)/2C가 돈을 받지 않는 배포를
+# 허락해서 이 저장소 릴리스에 올려 두고, 사용자가 사용권에 동의하면 받아요. 판마다 한 줄: 버전 태그 압축파일 체크섬 사용권체크섬 MB 최소macOS.
+# 체크섬이 비어 있으면 아직 올리지 않은 판이에요. 4(4.0 베타)가 기본이고, 3(3.0)은 고를 수 있어요.
+D3DMETAL_RELEASES="
+4 d3dmetal-4.0b4 gptk-4.0b4-redist.tar.xz d1584a694ef4b4d77b254f5154af0a71d123597a56562fd02e9598b8c272d713 5abb2d059be217663b00e8fd37e14411d374e11d17e3b744eebd49b8d17118c8 29 27
+3 d3dmetal-3.0 gptk-3.0-redist.tar.xz 5a734e119e9f4190ecff42e9af5e7ae9ca3f5e0f151df869d2ced3f940abf130 5abb2d059be217663b00e8fd37e14411d374e11d17e3b744eebd49b8d17118c8 15 15
+"
 # MetalFX: D3DMetal이 게임에 DLSS를 내놓고 Apple의 MetalFX 업스케일러로 돌려요 (D3DM_ENABLE_METALFX=1). 기본값은 여기 하나예요.
 METALFX_DEFAULT=1
 # 공식 PC 설치 파일: 공식 사이트(silverpalace.elementagames.com)의 PC 다운로드 단추와 같은 공개 주소예요. 늘 최신 설치
@@ -143,8 +155,8 @@ download() {
 # ---------- 설정 ----------
 setting_default() {
   case "$1" in
-    engine) echo d3dmetal ;; dx) echo auto ;; runtime_flavor) echo standard ;; pad_icons) echo game ;; metal_hud|retina|game_mode_force|auto_quit|power_preset|wine_log|web_gpu) echo 0 ;;
-    left_cmd_ctrl|game_hangul|tpshell|launcher_bg|launcher_close|launcher_warm|mem_guard) echo 1 ;; metalfx) echo "$METALFX_DEFAULT" ;; log_keep_days|log_max_gb) echo 0 ;; *) echo "" ;;
+    engine) echo d3dmetal ;; dx) echo auto ;; runtime_flavor) echo standard ;; pad_icons) echo game ;; metal_hud|retina|game_mode_force|auto_quit|power_preset|wine_log|web_gpu|vram_cap) echo 0 ;;
+    left_cmd_ctrl|game_hangul|tpshell|launcher_bg|launcher_close|launcher_warm|mem_guard|metal4) echo 1 ;; record) echo full ;; metalfx) echo "$METALFX_DEFAULT" ;; log_keep_days|log_max_gb) echo 0 ;; *) echo "" ;;
   esac
 }
 setting() { # <이름>
@@ -157,9 +169,10 @@ cmd_set() { # <이름> <값>
   case "$k" in
     engine) case "$v" in d3dmetal|dxmt) ;; *) die "engine은 d3dmetal 또는 dxmt" ;; esac ;;
     dx) case "$v" in auto|11|12) ;; *) die "dx는 auto, 11, 12" ;; esac ;;
-    metal_hud|retina|left_cmd_ctrl|metalfx|game_hangul|game_mode_force|auto_quit|tpshell|launcher_bg|launcher_close|launcher_warm|power_preset|mem_guard|web_gpu)
+    metal_hud|retina|left_cmd_ctrl|metalfx|game_hangul|game_mode_force|auto_quit|tpshell|launcher_bg|launcher_close|launcher_warm|power_preset|mem_guard|web_gpu|metal4|vram_cap)
       case "$v" in 0|1) ;; *) die "%s는 0 또는 1" "$k" ;; esac ;;
     extra_args) ;;
+    record) case "$v" in full|light) ;; *) die "record는 full 또는 light" ;; esac ;;
     wine_log) case "$v" in 0|1|2) ;; *) die "wine_log는 0, 1, 2" ;; esac ;;
     log_keep_days) case "$v" in 0|1|3|5|14) ;; *) die "log_keep_days는 0, 1, 3, 5, 14" ;; esac ;;
     log_max_gb) case "$v" in 0|1|2|5|10) ;; *) die "log_max_gb는 0, 1, 2, 5, 10" ;; esac ;;
@@ -188,7 +201,7 @@ cmd_set() { # <이름> <값>
   if [ "$k" = game_mode_force ]; then
     if [ "$v" = 0 ]; then game_mode_force_end; elif game_up; then game_mode_force_begin; fi
   fi
-  # MetalFX, tpshell, Metal HUD, 진단 기록과 엔진(MetalFX 값이 엔진에 따라요)은 게임이 공식 실행기에게서 물려받는 환경 값이고
+  # MetalFX, Metal 4, 그래픽 메모리 상한, tpshell, Metal HUD, 진단 기록과 엔진(MetalFX 값이 엔진에 따라요)은 게임이 공식 실행기에게서 물려받는 환경 값이고
   # Retina는 Wine 프로세스가 켜질 때만 읽는 값이라,
   # 실행기가 새로 켜져야 바뀌어요. 숨어서 쉬거나 미리 켜 둔 실행기는 바로 꺼요 (앱이 다시 미리 켜요). 게임 중, 게임을 켜는 중,
   # 받는 중이거나 창을 열어 둔 실행기는 표시만 해 두고 다음 게임시작 때 새로 켜요.
@@ -203,7 +216,7 @@ cmd_set() { # <이름> <값>
         ( preset_restore "$(cat "$POWER_MARK")" ) >/dev/null 2>&1 || true
         rm -f "$POWER_MARK"
       fi ;;
-    metalfx|tpshell|metal_hud|engine|wine_log|retina)
+    metalfx|metal4|vram_cap|tpshell|metal_hud|record|engine|wine_log|retina)
       rm -f "$LAUNCHER_STALE"
       if launcher_up; then
         if launcher_in_use; then touch "$LAUNCHER_STALE"; else cmd_launcher_quit >/dev/null 2>&1 || true; fi
@@ -213,7 +226,7 @@ cmd_set() { # <이름> <값>
 }
 cmd_settings() {
   local k
-  for k in engine metalfx dx metal_hud retina left_cmd_ctrl extra_args game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log pad_icons web_gpu start_preset; do
+  for k in engine metalfx metal4 vram_cap dx metal_hud record retina left_cmd_ctrl extra_args game_hangul game_mode_force auto_quit tpshell launcher_bg launcher_close launcher_warm power_preset runtime_flavor game_lang log_keep_days log_max_gb mem_guard wine_log pad_icons web_gpu start_preset; do
     echo "$k=$(setting "$k")"
   done
   # 설정이 아니라 알림: 게임 모드를 강제로 켜는 도구(Xcode의 gamepolicyctl)가 있는지
@@ -223,6 +236,12 @@ cmd_settings() {
 # ---------- Wine ----------
 wine_env() {
   local hud=0 extra=(); [ "$(setting metal_hud)" = 1 ] && hud=1
+  # Metal HUD를 켜면 1초에 한 줄씩 프레임 기록(metal-HUD: …)도 남겨요. 게임은 공식 실행기의 자식이라 실행기 로그에
+  # 찍히고, 감시꾼이 그걸 읽어 판마다 FPS를 적어요 (perf_sample). 기록은 HUD가 있어야 해서 (Apple), HUD를 끈 채
+  # 기록 수준(record)이 full이면 HUD를 투명하게(MTL_HUD_OPACITY=0) 띄우고 메뉴 막대의 Metal HUD 메뉴도 빼요.
+  # 메인 화면의 평균 FPS가 이 기록에서 나와요. light(최소)면 투명 HUD도, 1분마다 재는 성능 기록도 없이 플레이 시간만 적어요.
+  if [ $hud = 1 ]; then extra+=(MTL_HUD_LOG_ENABLED=1)
+  elif [ "$(setting record)" = full ]; then hud=1; extra+=(MTL_HUD_LOG_ENABLED=1 MTL_HUD_OPACITY=0 MTL_HUD_DISABLE_MENU_BAR=1); fi
   # 실버 와인의 tpshell 우회(텐센트 보호 모듈): 설정 값을 늘 그대로 넘겨요 (1 켬, 0 끔). 값이 없을 때 sp1은 켜고
   # sp2부터는 꺼서, 꼭 적어 보내야 어느 판에서나 똑같이 움직여요. 다른 런타임은 이 값을 무시해요.
   if [ "$(setting tpshell)" = 1 ]; then extra+=(WINE_SILVER_TPSHELL=1); else extra+=(WINE_SILVER_TPSHELL=0); fi
@@ -234,14 +253,38 @@ wine_env() {
       extra+=(D3DMETAL_FRAMEWORK_PATH="$WINE_DIR/lib/external/D3DMetal.framework/D3DMetal")
     fi
   fi
+  # Metal 4: D3DMetal 4는 macOS 27부터 DX12를 Metal 4로 그려요. 4.0b4로 하다가 GPU가 멈춰(AGX Channel error, MTL4 시간 초과)
+  # macOS가 게임의 그래픽 작업을 막은 적이 있어서, 끄면 Metal 3 방식으로 돌려요. D3DMetal 3은 이 값을 몰라서 그대로예요.
+  if [ "$(setting metal4)" = 0 ]; then extra+=(D3DM_MTL4=0); fi
+  # 그래픽 메모리 상한 (메모리 16GB 이하 맥, D3DMetal): D3DMetal은 맥이 권하는 GPU 작업 크기(16GB 맥에서 약 10.7GB)를 게임에
+  # 그래픽 메모리로 알려 줘요. 게임이 그만큼 채우면 macOS와 Wine이 쓸 메모리가 모자라서, spvram.dylib이 그 값을 줄여요.
+  local vc lib lib_path="$WINE_DIR/lib:$WINE_DIR/lib/external:/usr/lib"
+  if [ "$(runtime_arch)" = arm64 ]; then lib_path="$WINE_DIR/lib/external:$WINE_DIR/lib:/usr/lib"; fi
+  vc="$(vram_cap_mb)"
+  if [ "$vc" -gt 0 ] && lib="$(res_exe spvram.dylib)"; then extra+=(SILVER_VRAM_CAP_MB="$vc" DYLD_INSERT_LIBRARIES="$lib"); fi
   # ROSETTA_ADVERTISE_AVX=1: Rosetta can run AVX/AVX2 but hides them (and OSXSAVE/XCR0) from CPUID by default.
   # The game's network plugin uses libsodium AES-256-GCM, which needs AVX; without it the client refuses to
   # connect ("AES-256-GCM is unavailable") and Start on the title screen does nothing.
-  env WINEPREFIX="$PREFIX" WINEDEBUG="${WINEDEBUG:--all}" WINEMSYNC=1 WINEESYNC=1 \
-    ROSETTA_ADVERTISE_AVX="${ROSETTA_ADVERTISE_AVX:-1}" \
-    MTL_HUD_ENABLED="$hud" DXMT_LOG_PATH="$LOG_DIR" \
-    DYLD_FALLBACK_LIBRARY_PATH="$WINE_DIR/lib/external:$WINE_DIR/lib:/usr/lib" \
-    DYLD_FALLBACK_FRAMEWORK_PATH="$WINE_DIR/lib/external" ${extra[@]+"${extra[@]}"} "$@"
+  # /usr/bin/env 대신 서브셸에서 export하고 exec해요: macOS(SIP)는 보호된 프로그램(/usr/bin/env)이 켜질 때 환경에 이미 있던
+  # DYLD_ 값을 지워요 (env에 인자로 준 값은 살아요). 어느 쪽이든 DYLD_INSERT_LIBRARIES가 Wine까지 확실히 가게 해요.
+  ( export WINEPREFIX="$PREFIX" WINEDEBUG="${WINEDEBUG:--all}" WINEMSYNC=1 WINEESYNC=1 \
+      ROSETTA_ADVERTISE_AVX="${ROSETTA_ADVERTISE_AVX:-1}" \
+      MTL_HUD_ENABLED="$hud" DXMT_LOG_PATH="$LOG_DIR" \
+      DYLD_FALLBACK_LIBRARY_PATH="$lib_path" \
+      DYLD_FALLBACK_FRAMEWORK_PATH="$WINE_DIR/lib/external" ${extra[@]+"${extra[@]}"}
+    exec "$@" )
+}
+# 그래픽 메모리 상한 (MB, 0이면 걸지 않아요): D3DMetal을 쓰고 설정 vram_cap이 켜져 있고 맥 메모리가 16GB 이하일 때 맥 메모리의 절반.
+# 16GB 맥은 8GB예요. 시험용으로 SILVER_VRAM_CAP_MB를 주면 맥 메모리와 상관없이 그 값을 써요 (0이면 끔).
+VRAM_CAP_MAX_RAM_MB=16384
+vram_cap_mb() {
+  local ram
+  if [ "$(engine_current)" != d3dmetal ] || [ "$(setting vram_cap)" != 1 ]; then echo 0; return; fi
+  if [ -n "${SILVER_VRAM_CAP_MB:-}" ]; then
+    [[ "$SILVER_VRAM_CAP_MB" =~ ^[0-9]+$ ]] && echo "$SILVER_VRAM_CAP_MB" || echo 0; return
+  fi
+  ram="$(mac_memory_mb)"
+  if [ "$ram" -le "$VRAM_CAP_MAX_RAM_MB" ]; then echo $(( ram / 2 )); else echo 0; fi
 }
 w() { wine_env "$WINE_DIR/bin/wine" "$@"; }
 wserver() { wine_env "$WINE_DIR/bin/wineserver" "$@"; }
@@ -476,9 +519,102 @@ cmd_gptk_import() { # [dmg | 볼륨 | 폴더]
   fi
   echo "$ver" > "$out/VERSION"
   [ -n "$mnt" ] && hdiutil detach "$mnt" >/dev/null
+  # 이미 D3DMetal로 쓰던 중이면 새 판을 바로 넣어요. 게임이나 공식 실행기가 떠 있으면 다음 게임시작 때 넣어요 (engine_apply).
+  if [ "$(engine_current)" = d3dmetal ] && d3dmetal_stale; then
+    if game_up; then touch "$LAUNCHER_STALE"
+    else
+      if launcher_up; then
+        if launcher_in_use; then touch "$LAUNCHER_STALE"; else cmd_launcher_quit >/dev/null 2>&1 || true; fi
+      fi
+      launcher_up || engine_apply d3dmetal
+    fi
+    echo "D3DMetal $ver 를 가져왔어요."
+    d3dmetal_hint "$ver"
+    return 0
+  fi
   echo "D3DMetal $ver 를 가져왔어요. 지금 엔진: $(engine_current) → ./silverctl.sh engine d3dmetal"
+  d3dmetal_hint "$ver"
+}
+# D3DMetal 4(GPTK 4.0 베타)가 기본이에요. macOS 27부터 돌아서, 그 맥에서 3을 가져오면 알려요.
+D3DMETAL_MIN_MACOS=27
+macos_major() { local M; M="$(macos_version)"; M="${M%%.*}"; [[ "$M" =~ ^[0-9]+$ ]] && echo "$M" || echo 0; }
+# d3dmetal_pick <4|3>: 그 판의 D3DMETAL_* 값을 정해요. 이 맥에서 받을 수 없으면(체크섬 없음, macOS가 낮음) 거짓
+d3dmetal_pick() {
+  local v t a s l m o
+  while read -r v t a s l m o; do
+    [ "$v" = "$1" ] || continue
+    D3DMETAL_TAG="$t"; D3DMETAL_ARCHIVE="$a"; D3DMETAL_SHA256="$s"; D3DMETAL_LICENSE_SHA256="$l"; D3DMETAL_MB="$m"
+    D3DMETAL_URL="https://github.com/SELCORE/silver-palace-launcher/releases/download/$t/$a"
+    D3DMETAL_LICENSE_URL="https://github.com/SELCORE/silver-palace-launcher/releases/download/$t/License.rtf"
+    [[ "$s" =~ ^[0-9a-f]{64}$ ]] && [[ "$l" =~ ^[0-9a-f]{64}$ ]] && [ "$(macos_major)" -ge "$o" ]
+    return
+  done <<< "$D3DMETAL_RELEASES"
+  return 1
+}
+# 이 맥에서 받을 수 있는 판 (쉼표로)
+d3dmetal_dl_list() {
+  [ "$(runtime_arch)" = arm64 ] && { echo ""; return 0; }
+  local v out=""; for v in 4 3; do d3dmetal_pick "$v" && out="${out:+$out,}$v"; done; echo "$out"
+}
+d3dmetal_dl_ready() { [ -n "$(d3dmetal_dl_list)" ]; }
+d3dmetal_default_ver() { if d3dmetal_pick 4; then echo 4; else echo 3; fi; }
+d3dmetal_license_file() { # <판>  받은 사용권 파일 경로를 찍어요 (체크섬 확인)
+  local f
+  d3dmetal_pick "$1" || die "이 맥에서는 D3DMetal을 받을 수 없어요. Apple에서 직접 받아 가져와 주세요."
+  f="$CACHE_DIR/d3dmetal-$D3DMETAL_LICENSE_SHA256.rtf"
+  mkdir -p "$CACHE_DIR"
+  if ! { [ -f "$f" ] && [ "$(sha_of "$f")" = "$D3DMETAL_LICENSE_SHA256" ]; }; then
+    curl -fsL --proto '=https' --proto-redir '=https' --retry 3 --connect-timeout 20 -o "$f.part" "$D3DMETAL_LICENSE_URL" ||
+      { rm -f "$f.part"; die "Apple 사용권을 받지 못했어요."; }
+    [ "$(sha_of "$f.part")" = "$D3DMETAL_LICENSE_SHA256" ] || { rm -f "$f.part"; die "Apple 사용권 파일이 올린 것과 달라요."; }
+    mv "$f.part" "$f"
+  fi
+  echo "$f"
+}
+d3dmetal_ver_arg() { case "${1:-}" in 3|4) echo "$1" ;; "") d3dmetal_default_ver ;; *) die "D3DMetal 판은 4 또는 3" ;; esac; }
+cmd_d3dmetal_license() { local f; f="$(d3dmetal_license_file "$(d3dmetal_ver_arg "${1:-}")")"; textutil -convert txt -stdout "$f"; }
+cmd_get_d3dmetal() { # --accept [4|3]   그 판을 받아서 가져와요 (이미 받아 둔 압축이 있으면 그걸 써요)
+  local tmp cached lic ver
+  [ "${1:-}" = --accept ] || die "Apple 사용권에 동의해야 D3DMetal을 받을 수 있어요."
+  ver="$(d3dmetal_ver_arg "${2:-}")"
+  lic="$(d3dmetal_license_file "$ver")"
+  d3dmetal_pick "$ver" || true
+  cached="$CACHE_DIR/$D3DMETAL_ARCHIVE"
+  mkdir -p "$APP_HOME" "$CACHE_DIR"; rm -rf "$APP_HOME"/.d3dmetal-new.*
+  tmp="$(mktemp -d "$APP_HOME/.d3dmetal-new.XXXXXX")"
+  if [ -f "$cached" ] && [ "$(sha_of "$cached")" = "$D3DMETAL_SHA256" ]; then
+    echo "받아 둔 D3DMetal을 써요."
+  else
+    say "D3DMetal 받기 (약 %sMB)" "$D3DMETAL_MB"
+    download "$D3DMETAL_URL" "$tmp/d.tar.xz" "D3DMetal" || { rm -rf "$tmp"; die "D3DMetal을 받지 못했어요."; }
+    [ "$(sha_of "$tmp/d.tar.xz")" = "$D3DMETAL_SHA256" ] || { rm -rf "$tmp"; die "D3DMetal 체크섬이 맞지 않아요."; }
+    mv "$tmp/d.tar.xz" "$cached"
+  fi
+  mkdir -p "$tmp/x"
+  tar -xJf "$cached" -C "$tmp/x" || { rm -rf "$tmp"; die "압축을 풀지 못했어요."; }
+  xattr -dr com.apple.quarantine "$tmp/x" 2>/dev/null || true
+  ( D3DMETAL_NO_HINT=1 cmd_gptk_import "$tmp/x" ) || { rm -rf "$tmp"; exit 1; }   # Apple 서명 확인은 가져오기가 해요
+  touch "$ENGINE_DIR/d3dmetal/.chosen"   # 설정에서 고른 판: 3이어도 4로 올리라고 권하지 않아요
+  cp "$lic" "$ENGINE_DIR/d3dmetal/License.rtf"
+  for f in "$tmp/x"/*.rtf; do [ -f "$f" ] && cp "$f" "$ENGINE_DIR/d3dmetal/"; done
+  echo "$D3DMETAL_LICENSE_SHA256" > "$ENGINE_DIR/d3dmetal/.license-accepted"
+  rm -rf "$tmp"
+}
+d3dmetal_hint() { # <버전>
+  [ -z "${D3DMETAL_NO_HINT:-}" ] || return 0
+  local M; M="$(macos_version)"; M="${M%%.*}"
+  [[ "$M" =~ ^[0-9]+$ ]] && [ "$M" -ge $D3DMETAL_MIN_MACOS ] || return 0
+  [[ "${1%%.*}" =~ ^[0-9]+$ ]] && [ "${1%%.*}" -lt 4 ] || return 0
+  warn "D3DMetal 4.0 베타를 권해요. Apple에서 4.0 베타를 받아 다시 가져와 주세요."
 }
 engine_current() { cat "$WINE_DIR/.silver-engine" 2>/dev/null || echo none; }
+# 가져와 둔 D3DMetal(engines/)과 Wine에 넣은 것이 다른가요: 새 판을 다시 가져오면 엔진 이름은 같아도 파일을 다시 넣어야 해요
+d3dmetal_stale() {
+  local a="$ENGINE_DIR/d3dmetal/external" b="$WINE_DIR/lib/external" f
+  engine_d3dmetal_ready && [ -s "$ENGINE_DIR/d3dmetal/VERSION" ] || return 1   # 가져오다 만 것(VERSION을 맨 끝에 써요)은 넣지 않아요
+  for f in D3DMetal.framework/Versions/A/Resources/Info.plist libd3dshared.dylib; do cmp -s "$a/$f" "$b/$f" || return 0; done
+  return 1
+}
 gfx_files() { # <wine lib/wine 폴더> 안의 바꿀 파일 목록 (상대 경로)
   local base="$1" a n d f
   a="$(runtime_wine_arch)"
@@ -511,7 +647,8 @@ engine_apply() { # <d3dmetal|dxmt> [force]  force: 같은 엔진이어도 파일
   local want="$1" cur lw="$WINE_DIR/lib/wine" bk="$GFX_BK" a f n
   cur="$(engine_current)"
   a="$(runtime_wine_arch)"
-  if [ "$cur" = "$want" ] && [ "${2:-}" != force ]; then
+  # 새로 가져온 D3DMetal은 공식 실행기와 게임이 꺼져 있을 때만 넣어요 (떠 있는 Wine이 쓰는 파일을 바꾸지 않게)
+  if [ "$cur" = "$want" ] && [ "${2:-}" != force ] && ! { [ "$want" = d3dmetal ] && d3dmetal_stale && ! launcher_up && ! game_up; }; then
     # 예전 판이 d3d9까지 지운 D3DMetal 설치를 여기서 고쳐요 (게임 시작·실행기 열기 때마다 지나가요)
     # mscoree,mshtml=: Mono/Gecko 설치 창을 띄우지 않아요 (cmd_init_prefix와 같아요). 띄우면 창을 닫을 때까지 멈춰요.
     if [ "$cur" = d3dmetal ] && gfx_keep_wine && [ -d "$DRIVE_C" ]; then WINEDLLOVERRIDES="mscoree,mshtml=" w wineboot -u >/dev/null 2>&1 || true; fi
@@ -868,7 +1005,6 @@ cmd_play_official() {
   echo $$ > "$PLAY_STARTING"; trap 'rm -f "$PLAY_STARTING"' EXIT
   mkdir -p "$PLAY_DIR"; rm -f "$GAMEWIN_FLAG"   # 이번 판에서 게임 창을 봤다는 표시 (메모리 지킴이가 봐요)
   say "게임을 켜는 중"
-  engine_apply "$(setting engine)"
   # 바꾼 설정을 아직 모르는 실행기(MetalFX 같은 환경 값)는 껐다가 새로 켜요 (게임을 받는 중이면 그대로 두고 다음에 해요).
   # 화면 배율이 바뀌어 Retina 모드가 달라졌을 때도요. 그때는 Wine 데스크톱도 새 값으로 켜지게 Wine이 다 꺼질 때까지 기다려요.
   local rs=0; if retina_stale; then rs=1; fi
@@ -878,6 +1014,7 @@ cmd_play_official() {
     if [ "$rs" = 1 ]; then for i in $(seq 20); do wine_running || break; sleep 0.5; done; fi
   fi
   launcher_up || rm -f "$LAUNCHER_STALE"
+  engine_apply "$(setting engine)"   # 낡은 실행기를 끈 뒤에 해요: 새로 가져온 D3DMetal은 실행기가 꺼져 있어야 들어가요
   # 게임시작은 늘 실행기 창을 숨긴 채로 해요. ‘실행기 보기’로 열어 둔 창도 숨겨요. 미리 켜 둔 실행기는 게임을 켜는 데 쓰고,
   # 게임이 끝난 뒤에도 떠 있으면(끄지 않는 설정) 숨김 지기가 다시 멈춰 둬요.
   rm -f "$SHOW_FLAG"
@@ -1594,6 +1731,9 @@ cmd_status() {
   echo "runtime_arch=$(runtime_arch)"
   echo "engine=$(engine_current) (설정 $(setting engine))"
   echo "d3dmetal=$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || echo 없음)"
+  echo "vram_cap_mb=$(vram_cap_mb)"
+  echo "d3dmetal_dl=$(d3dmetal_dl_list)"
+  echo "d3dmetal_chosen=$([ -f "$ENGINE_DIR/d3dmetal/.chosen" ] && echo 1 || echo 0)"
   echo "ace=$(ace_builtin && echo 내장 || echo 없음)"
   echo "runtime_latest=$RUNTIME_NAME"
   echo "runtime_flavor=$(setting runtime_flavor)"
@@ -1625,7 +1765,7 @@ cmd_status() {
   if [ -f "$GPUCRASH_FLAG" ]; then read -r gct gcm _ < "$GPUCRASH_FLAG" || true; fi
   echo "gpu_crash=${gct:+$gct $gcm}"   # "<때> <그때 MetalFX 0/1>"
   echo "game_mode_forced=$([ -f "$GM_FORCED" ] && echo 1 || echo 0)"
-  cmd_playtime | grep -E '^playtime_(total|today)='
+  cmd_playtime | grep -E '^(playtime_(total|today|week|sessions)|fps_(avg|low|games))='
 }
 # 한 번에 점검: "check=<항목>|<ok|warn|fail>|<값>" 줄을 찍어요 (앱이 항목마다 설명과 고치기 단추를 붙여요).
 # 아무것도 켜거나 바꾸지 않아요. 항목: disk runtime prefix rosetta graphics game launcher download space leftovers network
@@ -1992,6 +2132,8 @@ power_preset() {
 #   playtime/mem-quit      창 없이 메모리가 너무 커진 게임을 끈 마지막 때 "<때> <MB> <보고서 파일>"
 #   playtime/gamewin       이번 판에서 게임 창을 봤어요 (게임시작이나 감시꾼이 남기고, 판이 끝나면 지워요)
 #   playtime/memory-series 창이 뜨기 전에 잰 메모리 "<시각> <Wine 전체 MB> <게임 MB> <프로세스 수> <압박 단계>"
+#   playtime/perf-series   이번 판의 1분마다 성능 기록 (perf_sample). 앞 판 것은 perf-series.prev로 남겨요
+#   playtime/fps-history   끝난 판마다 FPS 요약 한 줄 (fps_history_add)
 PLAY_DIR="$APP_HOME/playtime"
 PLAY_LOG="$PLAY_DIR/sessions.log"
 PLAY_OPEN="$PLAY_DIR/open"
@@ -2001,6 +2143,8 @@ MEMQUIT_FLAG="$PLAY_DIR/mem-quit"
 GPUCRASH_FLAG="$PLAY_DIR/gpu-crash"   # "<때> <그때 MetalFX 0/1> <보고서>": 게임이 멈춤(GPU 시간 초과 같은)으로 꺼졌어요
 GAMEWIN_FLAG="$PLAY_DIR/gamewin"
 MEM_SERIES="$PLAY_DIR/memory-series"
+PERF_SERIES="$PLAY_DIR/perf-series"
+FPS_HISTORY="$PLAY_DIR/fps-history"
 WATCH_PID="$PLAY_DIR/watch.pid"
 GM_FORCED="$PLAY_DIR/game-mode-forced"
 HANG_CPU=2          # 게임 프로세스 CPU가 이보다 낮고 (코어 하나 기준 %)
@@ -2011,6 +2155,8 @@ MEM_GUARD_PCT=70    # 게임 창이 한 번도 안 뜬 채 Wine 프로세스 모
 MEM_GUARD_CRIT=40   # macOS 메모리 압박이 '위험'(4)이면 이만큼(%)에서 꺼요
 MEM_GUARD_EVERY=5   # 창이 뜨기 전에는 이만큼(초)마다 재요
 MEM_RECORD_SECS=600 # 설정 mem_guard=0이면 아무것도 멈추지 않고 이만큼(초) 동안 적기만 해요 (문제 보고에 실려요)
+PERF_EVERY=60       # 게임하는 동안 이만큼(초)마다 성능(게임 메모리, CPU, FPS)을 한 줄 적어요
+PERF_EARLY=5        # 게임 창이 뜬 뒤 이만큼(분)은 '타이틀과 로그인'으로, 그 뒤는 '플레이 중'으로 묶어요 (어디에 있는지는 몰라요)
 
 # macOS 게임 모드: 전체 화면 게임이면 macOS가 알아서 켜지만, Wine 게임은 못 알아볼 때가 많아요.
 # Xcode에 든 gamepolicyctl로 게임하는 동안만 강제로 켜고, 끝나면 자동으로 돌려놔요.
@@ -2152,7 +2298,7 @@ gpu_crash_scan() { # <판 시작 시각> <그 판의 MetalFX 0/1> [wait]
     echo "CrashType: $(ue_field "$x" CrashType)"
     echo "ErrorMessage: $(ue_field "$x" ErrorMessage)"
     echo "MetalFX on for this game: $([ "${2:-0}" = 1 ] && echo yes || echo no)"
-    echo "Settings now: engine=$(engine_current) metalfx=$(setting metalfx) dx=$(setting dx) D3DMetal=$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || echo none) runtime=$(runtime_active)"
+    echo "Settings now: engine=$(engine_current) metalfx=$(setting metalfx) metal4=$(setting metal4) vram_cap_mb=$(vram_cap_mb) dx=$(setting dx) D3DMetal=$(cat "$ENGINE_DIR/d3dmetal/VERSION" 2>/dev/null || echo none) runtime=$(runtime_active)"
     echo
     echo "--- Crash context fields"
     for k in CrashGUID IsStall SecondsSinceStart EngineVersion BuildVersion GameName UserActivityHint GameStateName \
@@ -2316,7 +2462,7 @@ mem_mark() { # <Wine 전체 MB> <게임 MB> <압박 단계> <Wine pid들>
     echo "Mac memory: $(mac_memory_mb) MB; limit ${MEM_GUARD_PCT}%, or ${MEM_GUARD_CRIT}% under critical memory pressure"
     echo "Memory pressure level: $3 (1 normal, 2 warning, 4 critical)"
     sysctl vm.swapusage 2>/dev/null || true
-    echo "Settings: engine=$(setting engine) tpshell=$(setting tpshell) metalfx=$(setting metalfx) dx=$(setting dx) runtime=$(runtime_active) game=$(game_version)"
+    echo "Settings: engine=$(setting engine) tpshell=$(setting tpshell) metalfx=$(setting metalfx) metal4=$(setting metal4) vram_cap_mb=$(vram_cap_mb) dx=$(setting dx) runtime=$(runtime_active) game=$(game_version)"
     if [ -n "$gp" ]; then   # 이름이 아니라 숫자만 적어요 (명령줄은 읽지 않아요)
       echo "Game process: pid $gp, $(ps -o %cpu=,time=,rss=,etime= -p "$gp" 2>/dev/null | awk '{ printf "%s%% CPU now, %s CPU time, RSS %d MB, up %s", $1, $2, $3 / 1024, $4 }' || true)"
     fi
@@ -2391,8 +2537,90 @@ cmd_memory() { # [--short]
   echo "over=$(mem_guard_over "$mb" "$lvl" && echo 1 || echo 0)"
   if [ "${1:-}" != --short ]; then wine_mem_table "$pids"; fi
 }
+# ---------- 판마다 성능 기록 (호환성 표용) ----------
+# 게임하는 동안 1분마다 한 줄: 게임 메모리, CPU, Metal HUD를 켰으면 FPS와 GPU 시간. 문제 보고에 요약과 함께 실려서,
+# 보고가 쌓이면 README의 맥 호환성 표를 실제 숫자로 채워요. 게임이 지금 어느 화면(필드, 전투)에 있는지는 알 수 없어서,
+# 게임 창이 뜬 뒤 처음 PERF_EARLY분은 '타이틀과 로그인', 그 뒤는 '플레이 중'으로 묶어요.
+# 줄: "<게임 켠 뒤 분> <시각> <단계 0 창 전 / 1 처음 몇 분 / 2 그 뒤> <게임이 맨 앞 y/n> <게임 MB> <CPU %> <FPS 평균> <가장 낮은 1초 FPS> <GPU ms>"
+cpu_secs() { # <pid>  지금까지 쓴 CPU 시간(초, 정수). ps의 time은 [[일-]시:]분:초.백분초예요
+  ps -o time= -p "$1" 2>/dev/null | awk -F'[-:]' '{ n = NF; s = $n + 60 * $(n-1); if (n > 2) s += 3600 * $(n-2); if (n > 3) s += 86400 * $(n-3); printf "%d\n", s; f = 1 }
+    END { if (!f) print "" }' || true
+}
+game_gfx_summary() { # 게임 안 그래픽 설정 (GameUserSettings.ini): 해상도, 프레임 제한, 수직 동기, 품질 단계
+  local f q="" g v
+  f="$(gus_file)"; [ -f "$f" ] || { echo "game settings file not found"; return 0; }
+  for g in $PRESET_SG Texture AntiAliasing Resolution; do
+    v="$(ini_get "$f" ScalabilityGroups "sg.${g}Quality")"; q="$q${q:+ }$g=${v:-?}"
+  done
+  echo "resolution $(ini_get "$f" /Script/Engine.GameUserSettings ResolutionSizeX)x$(ini_get "$f" /Script/Engine.GameUserSettings ResolutionSizeY), frame limit $(ini_get "$f" /Script/Engine.GameUserSettings FrameRateLimit | cut -d. -f1), VSync $(ini_get "$f" /Script/Engine.GameUserSettings bUseVSync), quality levels: $q"
+}
+# 실행기 로그에서 Metal HUD 기록 줄을 읽어요: "metal-HUD: <첫 프레임 번호>,<값>,<값>,<간격 ms>,<GPU ms>,<간격>,<GPU>,…" (1초에 한 줄).
+# <시작 바이트>부터 끝까지 보고, 이미 센 프레임(번호가 <마지막 프레임> 이하)은 건너뛰어요.
+# 찍는 값: "<FPS 평균> <가장 낮은 1초 FPS> <GPU ms 평균> <마지막 프레임>" (줄이 없으면 FPS 자리에 -)
+hud_fps() { # <로그> <시작 바이트> <마지막 프레임>
+  { tail -c +"$(( $2 + 1 ))" "$1" 2>/dev/null || true; } | tr -d '\r' | LC_ALL=C awk -v last="$3" '
+    { i = index($0, "metal-HUD: "); if (!i) next
+      n = split(substr($0, i + 11), a, ","); if (n < 5) next
+      fr = a[1] + 0; if (fr <= last) next
+      k = 0; ms = 0; g = 0
+      for (j = 4; j + 1 <= n; j += 2) { v = a[j] + 0; if (v <= 0) continue; ms += v; g += a[j + 1] + 0; k++ }
+      if (k == 0) next
+      if (ms / k < 1) { ms *= 1000; g *= 1000 }   # 초로 적힌 판이면 ms로
+      f1 = k * 1000 / ms; if (low == "" || f1 < low) low = f1
+      frames += k; tms += ms; tg += g; mx = fr + k - 1 }
+    END { if (frames) printf "%.0f %.0f %.1f %d\n", frames * 1000 / tms, low, tg / frames, mx; else printf "- - - %d\n", last }' || true
+}
+hud_log_now() { local l; l="$(newest "$LOG_DIR"/launcher-*.log)"; if [ -n "$l" ]; then wine_log_parts "$l" | tail -n 1; fi; }   # 실행기 로그에서 지금 쓰이는 조각
+perf_lines() { local n; n="$(grep -vc '^#' "$1" 2>/dev/null || true)"; echo "${n:-0}"; }   # 기록 파일의 성능 줄 수
+file_size() { local n; n="$(wc -c < "$1" 2>/dev/null | tr -d ' ')"; echo "${n:-0}"; }
+perf_begin() { # 새 판: 앞 판 기록(3분 넘게 적힌 것)은 .prev로 남기고, 맨 위에 이번 판의 설정을 적어요
+  if [ "$(perf_lines "$PERF_SERIES")" -ge 3 ]; then mv -f "$PERF_SERIES" "$PERF_SERIES.prev"; fi
+  {
+    echo "# $(date '+%Y-%m-%d %H:%M %z') engine=$(engine_current) dx=$(setting dx) metalfx=$(setting metalfx) metal_hud=$(setting metal_hud) retina=$(setting retina) runtime=$(runtime_active) game=$(game_version) display=${SILVER_DISPLAY:-unknown}"
+    echo "# in game: $(game_gfx_summary)"
+  } 2>/dev/null > "$PERF_SERIES" || true
+}
+# 판 하나의 요약 (보고서용): 단계마다 몇 분, 게임 메모리 평균과 최고, CPU 평균, 그리고 게임이 맨 앞이고 Metal HUD가 켜져
+# 있던 분의 FPS 평균, 가장 낮은 1초 FPS, GPU 시간
+perf_summary() { # <기록 파일> <EARLY 분>
+  LC_ALL=C awk -v early="$2" '
+    /^#/ { next }
+    NF >= 9 { p = $3; seen[p] = 1; n[p]++; m[p] += $5; if ($5 + 0 > mx[p]) mx[p] = $5 + 0; c[p] += $6
+      if ($4 == "y" && $7 != "-") { fn[p]++; fs[p] += $7; gs[p] += $9; if (!(p in lo) || ($8 + 0 < lo[p])) lo[p] = $8 + 0 } }
+    END {
+      name[0] = "Before the game window"; name[1] = "First " early " min with the window (title and login, usually)"; name[2] = "After that (playing: field, combat)"
+      for (p = 0; p <= 2; p++) {
+        if (!seen[p]) continue
+        printf "%s: %d min, game memory avg %.1f GB, peak %.1f GB, CPU avg %d%% (100%% = one core)", name[p], n[p], m[p] / n[p] / 1024, mx[p] / 1024, c[p] / n[p]
+        if (fn[p]) printf ", FPS avg %d, lowest second %d, GPU %.1f ms a frame (%d min in front with Metal HUD)\n", fs[p] / fn[p], lo[p], gs[p] / fn[p], fn[p]
+        else if (p) printf ", FPS not recorded (turn on Metal HUD in Settings > Graphics and keep the game in front)\n"
+        else printf "\n"
+      }
+    }' "$1" 2>/dev/null || true
+}
+perf_report() { # 보고서의 State 아래에 넣는 줄들: 마지막 판, 그게 3분이 안 되면 그 앞 판도
+  local f
+  for f in "$PERF_SERIES" "$PERF_SERIES.prev"; do
+    [ "$(perf_lines "$f")" -gt 0 ] || continue
+    echo "- Performance, $( [ "$f" = "$PERF_SERIES" ] && echo 'last game' || echo 'the game before' ) ($(head -n 1 "$f" | cut -c3- | cut -d' ' -f1-3)):"
+    sed -n 's/^# in game: /  - In-game settings: /p' "$f"
+    perf_summary "$f" "$PERF_EARLY" | sed 's/^/  - /'
+    [ "$(perf_lines "$f")" -lt 3 ] || break
+  done
+}
+# 판마다 FPS 한 줄 (메인 화면의 평균 FPS): "<끝난 때> <FPS 평균> <가장 낮은 1초> <잰 분>". 창이 뜨고 PERF_EARLY분이
+# 지난 뒤(타이틀·로그인 말고 실제로 노는 때), 게임이 맨 앞이던 분만 세요. 잰 분이 없으면 적지 않아요. 최근 50판만 남겨요.
+fps_history_add() {
+  local line
+  line="$(LC_ALL=C awk '!/^#/ && NF >= 9 && $3 == 2 && $4 == "y" && $7 ~ /^[0-9]+$/ { n++; s += $7; if (lo == "" || $8 + 0 < lo) lo = $8 + 0 }
+    END { if (n) printf "%.0f %d %d\n", s / n, lo, n }' "$PERF_SERIES" 2>/dev/null || true)"
+  [ -n "$line" ] || return 0
+  echo "$(date +%s) $line" >> "$FPS_HISTORY"
+  tail -n 50 "$FPS_HISTORY" > "$FPS_HISTORY.tmp" 2>/dev/null && mv -f "$FPS_HISTORY.tmp" "$FPS_HISTORY" || rm -f "$FPS_HISTORY.tmp"
+}
 cmd_play_watch() {
   local i now start="" seen="" hb=0 pid cpu lg t quiet low=0 hung=0 hung_at=0 fp bg=0 want armed mc=0 wc=0 wp="" w0 mfx
+  local pt=0 pcs="" wt="" hl="" hoff=0 hfr=-1 ph cs mb hud sz fa fl gm rec
   mkdir -p "$PLAY_DIR"
   if watch_alive && [ "$(cat "$WATCH_PID")" != "$$" ]; then return 0; fi
   echo $$ > "$WATCH_PID"
@@ -2408,6 +2636,8 @@ cmd_play_watch() {
   # armed: 1 지켜봐요, 2 적기만 해요 (지킴이를 끈 경우), 0 물러났어요
   armed=1; [ "$(setting mem_guard)" = 1 ] || armed=2
   : > "$MEM_SERIES"; w0="$(date +%s)"
+  rec="$(setting record)"   # 판 중간에 바꿔도 이 판은 켤 때 값으로 (투명 HUD도 켤 때 정해져요)
+  perf_begin
   if [ "$(setting game_mode_force)" = 1 ]; then game_mode_force_begin; fi
   while game_up; do
     sleep 3
@@ -2446,6 +2676,30 @@ cmd_play_watch() {
       low=0; if [ $hung = 1 ]; then hung=0; rm -f "$HUNG_FLAG"; fi
     fi
     if [ $hung = 0 ] && [ $low -ge $HANG_CHECKS ]; then hung=1; hung_at=$now; hang_mark "$pid" "$cpu" "$lg"; fi
+    # 1분마다 성능 한 줄 (perf-series). 처음에는 기준값만 잡아요: CPU 시간, 실행기 로그의 지금 끝
+    if [ "$rec" != full ]; then
+      :   # 최소 기록: 1분마다 재는 CPU·메모리·FPS 기록을 하지 않아요 (플레이 시간과 멈춤 감시만)
+    elif [ -z "$pcs" ]; then
+      pcs="$(cpu_secs "$pid")"; pt=$now; hl="$(hud_log_now)"; [ -z "$hl" ] || hoff="$(file_size "$hl")"
+    elif [ $((now - pt)) -ge $PERF_EVERY ]; then
+      # 지킴이가 물러난 뒤에도 창을 못 봤으면 여기서 한 번씩 찾아봐요 (단계를 나누려고)
+      if [ "$armed" = 0 ] && [ ! -f "$GAMEWIN_FLAG" ] && gamewin_now; then : > "$GAMEWIN_FLAG"; fi
+      if [ -z "$wt" ] && [ -f "$GAMEWIN_FLAG" ]; then wt=$now; fi
+      if [ -z "$wt" ]; then ph=0; elif [ $((now - wt)) -lt $((PERF_EARLY * 60)) ]; then ph=1; else ph=2; fi
+      cs="$(cpu_secs "$pid")"; [[ "$cs" =~ ^[0-9]+$ ]] || cs="$pcs"
+      read -r mb _ _ _ <<< "$(wine_mem_sample "$pid")"
+      hud="- - - $hfr"
+      if [ "$rec" = full ]; then   # full이면 HUD가 보이든 투명하든 기록이 있어요
+        t="$(hud_log_now)"; if [ "$t" != "$hl" ]; then hl="$t"; hoff=0; fi
+        if [ -n "$hl" ]; then
+          sz="$(file_size "$hl")"; [ "$sz" -ge "$hoff" ] || hoff=0
+          hud="$(hud_fps "$hl" $(( hoff > 8192 ? hoff - 8192 : 0 )) "$hfr")"; hoff=$sz
+        fi
+      fi
+      read -r fa fl gm t <<< "$hud"; if [[ "$t" =~ ^-?[0-9]+$ ]]; then hfr=$t; fi
+      echo "$(( (now - w0) / 60 )) $(date +%H:%M) $ph $([ "$fp" = "$pid" ] && echo y || echo n) ${mb:-0} $(( (cs - pcs) * 100 / (now - pt) )) $fa $fl $gm" >> "$PERF_SERIES"
+      pcs="$cs"; pt=$now
+    fi
     if [ $hung = 1 ] && [ "$(setting auto_quit)" = 1 ] && [ $((now - hung_at)) -ge $HANG_QUIT_AFTER ]; then
       echo "$now" > "$AUTOQUIT_FLAG"
       wserver -k 2>/dev/null || true
@@ -2453,6 +2707,7 @@ cmd_play_watch() {
     fi
   done
   echo "$start $(date +%s)" > "$PLAY_OPEN"; play_session_close
+  fps_history_add
   rm -f "$HUNG_FLAG" "$GAMEWIN_FLAG"
   if [ $bg = 1 ]; then launcher_bg 0; fi
   game_mode_force_end
@@ -2484,6 +2739,9 @@ cmd_playtime() { # 모두, 오늘, 최근 7일, 판 수, 마지막 판 (초)
         if ($2 > le) { le = $2; ld = $2 - $1 }
       }
       END { printf "playtime_total=%d\nplaytime_today=%d\nplaytime_week=%d\nplaytime_sessions=%d\nplaytime_last=%d %d\n", tot, today, week, n, le, ld }'
+  # 최근 5판의 FPS: 잰 분만큼 무게를 둔 평균, 판마다 가장 낮은 1초의 평균, 판 수
+  tail -n 5 "$FPS_HISTORY" 2>/dev/null | LC_ALL=C awk '$2 ~ /^[0-9]+$/ && $4 ~ /^[0-9]+$/ && $4 > 0 { g++; m += $4; s += $2 * $4; l += $3 }
+    END { if (g) printf "fps_avg=%.0f\nfps_low=%.0f\nfps_games=%d\n", s / m, l / g, g; else print "fps_games=0" }' || true
 }
 
 # ---------- 문제 보고서 ----------
@@ -2618,6 +2876,7 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     echo "- Launcher: v${ver:-?}"
     echo "- macOS: $(sw_vers -productVersion 2>/dev/null || echo '?') ($(sw_vers -buildVersion 2>/dev/null || echo '?'))"
     echo "- Mac: $(sysctl -n hw.model 2>/dev/null || echo '?'), $(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo '?'), $(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1073741824 )) GB"
+    echo "- GPU: $(ioreg -rc AGXAccelerator -d 1 2>/dev/null | awk -F'= ' '/"gpu-core-count"/ { print $2 " cores"; f = 1; exit } END { if (!f) print "?" }')"
     echo "- Rosetta: $(/usr/bin/pgrep -q oahd 2>/dev/null && echo running || echo 'not running')"
     echo "- Wine runtime: $(runtime_active | grep . || echo none) ($([ -x "$WINE_DIR/bin/wine" ] && w --version 2>/dev/null || echo 'not installed'))"
     echo "- Runtime info: $(tr '\n' ' ' < "$WINE_DIR/.silver-wine" 2>/dev/null || echo none)"
@@ -2640,11 +2899,13 @@ cmd_report() { # [--app <런처 앱>]  logs/report-*.txt를 만들고 report=<�
     echo "- Memory guard: $(if [ -n "$mq" ]; then echo "last quit a game with no window at ${mqt:-?}, see $(basename "$mq")"; else echo "never quit a game"; fi)"
     echo "- Memory now: $(cmd_memory --short | grep -E '^(guard|mac_mb|pressure|wine_procs|wine_mb|game_mb)=' | tr '\n' ' ')"
     echo "- Download: $(cmd_download_status 2>/dev/null | awk -F= '$1=="state" || $1=="gb" || $1=="last_result" {printf "%s=%s ", $1, $2}')"
+    perf_report
     report_short "$mq" "$mqe" "$gfx" "$dg" "$gl" "$dl"
     report_tail "Hang report" "$hung" 30
     report_tail "GPU hang report" "$gc" 100
     report_tail "Memory guard report" "$mq" 120
     if [ -s "$MEM_SERIES" ]; then report_tail "Memory before the game window, last game start (time, all Wine MB, game MB, processes, pressure, game CPU time, game threads)" "$MEM_SERIES" 30; fi
+    report_tail "Performance per minute, last game (minutes since start, time, phase 0 no window yet / 1 first $PERF_EARLY min / 2 after, game in front, game MB, CPU %, FPS avg, lowest second, GPU ms)" "$PERF_SERIES" 70
     report_tail "Game and official launcher search history" "$EXES_HISTORY" 15
     report_tail "Launcher play log" "$(newest "$LOG_DIR"/play-*.log)" 30
     if [ -z "$dg" ] || [ "$dlog" != "$ll" ]; then report_tail "Official launcher log" "$ll" 20; fi   # 진단 기록이면 아래 요약이 대신해요
@@ -3025,7 +3286,7 @@ main() {
   runtime_migrate
   case "$c" in
     setup) cmd_setup ;; install-runtime) cmd_install_runtime "$@" ;; init-prefix) cmd_init_prefix ;;
-    gptk-import) cmd_gptk_import "$@" ;; engine) cmd_engine "$@" ;;
+    gptk-import) cmd_gptk_import "$@" ;; d3dmetal-license) cmd_d3dmetal_license "$@" ;; get-d3dmetal) cmd_get_d3dmetal "$@" ;; engine) cmd_engine "$@" ;;
     install|install-launcher) cmd_install_launcher "$@" ;; get-game) cmd_get_game "$@" ;; get-installer) cmd_get_installer ;; set-exe) cmd_set_exe "$@" ;;
     open-c) cmd_open_c ;; open-game) cmd_open_game ;;
     check-update) cmd_check_update "$@" ;; self-update) cmd_self_update "$@" ;; update-result) cmd_update_result ;;

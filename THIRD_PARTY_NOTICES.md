@@ -40,10 +40,15 @@ License texts: [GPL 3.0](https://www.gnu.org/licenses/gpl-3.0.txt), [LGPL 2.1](h
 [SDL 2 (zlib)](https://github.com/libsdl-org/SDL/blob/release-2.32.10/LICENSE.txt).
 Since sp9 every Silver Wine archive also carries these license texts in `wine/share/licenses/`.
 
+## D3DMetal
+
+- **D3DMetal** (Apple's Game Porting Toolkit 4.0 beta 4) is not in the app or this repository's source. The
+  `d3dmetal-4.0b4` release holds the GPTK `redist` folder, unmodified, with Apple's License.rtf, shared free of charge
+  as Apple's license allows (sections 2A(iii) and 2C). The launcher downloads it only after you agree to that license.
+  Copyright © Apple Inc. You can also import it yourself from Apple's download.
+
 ## Not included
 
-- **D3DMetal** (Apple's Game Porting Toolkit) is not shipped by this project. You import it yourself from Apple's
-  download, under Apple's license terms.
 - **Silver Palace** and its official launcher belong to Happy Elements. This project does not ship, change or
   redistribute any of their files; the launcher drives the official launcher you install yourself. The banner art the
   app shows is read from the official launcher's files on your Mac and is not part of this repository.

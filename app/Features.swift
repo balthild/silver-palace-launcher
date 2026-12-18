@@ -415,8 +415,13 @@ struct ReportSheet: View {
     static var areas: [(LocalizedStringKey, String)] {
         [("게임이 안 켜져요", "The game won't start"), ("게임이 멈추거나 꺼져요", "The game freezes or quits"),
          ("다운로드·설치", "Download or install"), ("그래픽·성능", "Graphics or performance"),
-         ("런처 화면", "Launcher window"), ("기타", "Other")]
+         ("런처 화면", "Launcher window"), ("기타", "Other"),
+         ("잘 돼요: 내 맥 결과 공유", compatValue)]
     }
+    /// 마지막 항목은 문제가 아니라 '이 맥에서 이렇게 돌아가요' 공유예요. 다른 양식(compatibility.yml)으로 열려서,
+    /// 쌓이면 README의 맥 호환성 표를 채워요. 보고서에는 판마다 FPS와 메모리 기록이 들어가요.
+    static let compatValue = "It works"
+    var isCompat: Bool { areaValue == Self.compatValue }
     static func now() -> String {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd HH:mm zzz"
         return f.string(from: Date())
@@ -465,8 +470,16 @@ struct ReportSheet: View {
                 ForEach(Self.areas.indices, id: \.self) { i in Text(Self.areas[i].0).tag(i) }
             }
             .fixedSize()
-            field("무슨 일이 있었나요?", text: $what, height: 84)
-            field("어떻게 하면 다시 생기나요? (모르면 비워 두세요)", text: $steps, height: 56)
+            if isCompat {
+                field("어디까지 얼마나 해 봤고, 어땠나요? (예: 필드 30분, 전투 중 끊김 없음)", text: $what, height: 84)
+            } else {
+                field("무슨 일이 있었나요?", text: $what, height: 84)
+            }
+            if isCompat {
+                field("안 되거나 이상한 건 있었나요? (없으면 비워 두세요)", text: $steps, height: 56)
+            } else {
+                field("어떻게 하면 다시 생기나요? (모르면 비워 두세요)", text: $steps, height: 56)
+            }
             HStack {
                 Text("언제 생겼나요?").font(.system(size: 12, weight: .medium))
                 TextField("", text: $when).textFieldStyle(.roundedBorder).frame(width: 220)
@@ -490,7 +503,8 @@ struct ReportSheet: View {
                 }
                 Spacer()
                 Button("GitHub에 이슈 열기") {
-                    let (url, cut) = Self.issueURL(title: title, fields: fields, report: draft.text)
+                    let (url, cut) = Self.issueURL(title: title, fields: fields, report: draft.text,
+                                                   template: isCompat ? "compatibility.yml" : "bug_report.yml")
                     truncated = cut
                     NSWorkspace.shared.open(url)
                     // 잘렸으면 보고서 파일을 Finder에 바로 띄워서, 이슈 페이지 맨 아래 칸에 끌어다 놓기만 하면 되게 해요
@@ -521,14 +535,23 @@ struct ReportSheet: View {
     }
 
     var areaValue: String { Self.areas[min(max(area, 0), Self.areas.count - 1)].1 }
-    var title: String { "[\(areaValue)] " + draft.title }
-    /// GitHub 양식의 칸 id와 값 (bug_report.yml)
+    var title: String {
+        isCompat ? "[It works] " + draft.title.replacingOccurrences(of: "Problem report", with: "Mac compatibility report")   // l10n: ignore (GitHub 이슈 제목)
+                 : "[\(areaValue)] " + draft.title
+    }
+    /// GitHub 양식의 칸 id와 값 (bug_report.yml, 공유는 compatibility.yml)
     var fields: [(String, String)] {
-        [("area", areaValue), ("what-happened", what), ("steps", steps), ("when", when)]
+        isCompat ? [("what-happened", what), ("steps", steps), ("when", when)]
+                 : [("area", areaValue), ("what-happened", what), ("steps", steps), ("when", when)]
     }
     /// 양식으로 낸 이슈와 같은 모양의 글 (복사용). 제목은 bug_report.yml의 label과 같아요
     var markdown: String {
         func v(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "_No response_" : s }
+        if isCompat {
+            return "### How far did you play, and how did it run? / 어디까지 얼마나 해 봤고, 어땠나요?\n\n\(v(what))"   // l10n: ignore (GitHub 양식 제목)
+                + "\n\n### Anything that did not work? / 안 되는 건 있었나요?\n\n\(v(steps))\n\n### When did you play? / 언제 해 봤나요?\n\n\(v(when))"   // l10n: ignore (GitHub 양식 제목)
+                + "\n\n### Launcher report / 런처 보고서\n\n\(draft.text)"   // l10n: ignore (GitHub 양식 제목)
+        }
         return "### What kind of problem is it? / 어떤 문제인가요?\n\n\(areaValue)\n\n### What happened? / 무슨 일이 있었나요?\n\n\(v(what))"   // l10n: ignore (GitHub 양식 제목)
             + "\n\n### Steps to reproduce / 다시 생기게 하는 법\n\n\(v(steps))\n\n### When did it happen? / 언제 생겼나요?\n\n\(v(when))"   // l10n: ignore (GitHub 양식 제목)
             + "\n\n### Launcher report / 런처 보고서\n\n\(draft.text)"   // l10n: ignore (GitHub 양식 제목)
@@ -536,7 +559,7 @@ struct ReportSheet: View {
 
     /// A "new issue" link that opens the bug_report form with its fields filled in. GitHub refuses very long addresses,
     /// so each typed field is capped and the launcher report is cut to fit what is left.
-    static func issueURL(title: String, fields: [(String, String)], report: String) -> (URL, Bool) {
+    static func issueURL(title: String, fields: [(String, String)], report: String, template: String = "bug_report.yml") -> (URL, Bool) {
         let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
         func enc(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: allowed) ?? "" }
         var cut = false
@@ -549,7 +572,7 @@ struct ReportSheet: View {
             while !t.isEmpty && e.count > cap { t = t.dropLast(Swift.max(1, t.count / 10)); e = enc(String(t) + " …") }
             return e
         }
-        var base = issueBase + "?template=bug_report.yml&title=" + capped(title, 600)
+        var base = issueBase + "?template=" + template + "&title=" + capped(title, 600)
         for (k, v) in fields where !v.isEmpty { base += "&" + k + "=" + capped(v, 1500) }
         base += "&report="
         let limit = 7800 - base.count   // GitHub answers 414 a little above 8,000 characters

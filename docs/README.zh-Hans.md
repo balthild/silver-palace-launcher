@@ -19,7 +19,7 @@
 
 ### Mac 预估配置（估计）
 
-这些是估计值，不是测试出的极限：目前只在一台 Mac 上测试过，而且只到标题画面（服务器于 2026 年 12 月 14 日开放）。这是通过 Wine 和 Rosetta 2 运行的 Windows PC 游戏，所以 Mac 需要比官方 Windows 配置（最低 GTX 1060 和 12 GB 内存，推荐 RTX 3060 和 16 GB）更宽裕。欢迎反馈其他 Mac 的运行结果。
+这些是估计值，不是测试出的极限。它们依据下面 [Mac 兼容性](#mac-兼容性目前收到的报告) 表中的报告，野外和战斗的数据会随报告陆续补上。游戏是 Windows PC 游戏，通过 Wine 和 Rosetta 2 运行，所以 Mac 需要比官方 Windows 配置（最低 GTX 1060 和 12 GB 内存，推荐 RTX 3060 和 16 GB）更宽裕。
 
 | | 最低（估计） | 推荐（估计） | 已测试 |
 |---|---|---|---|
@@ -29,6 +29,24 @@
 | 剩余空间 | 游戏 115 GB + Wine 约 1 GB | 同左，并留出补丁空间 | |
 | Silver Wine | 低配版（下载约 56 MB，磁盘少占约 1 GB；不会更快） | 标准版 | 两者 |
 | 游戏设置 | 低画质、开启超分辨率、限制 30 FPS | 高画质、DLSS（MetalFX）、60 FPS | 标题画面，3600x2338，高画质：60 Hz 下 60 FPS（GPU 每帧约 12 ms）；120 Hz 下用 DLSS（MetalFX）107-120 FPS。60 FPS 时游戏占用约 2.2-2.8 GB 内存和 1.5-2.5 个 CPU 核心 |
+
+### Mac 兼容性（目前收到的报告）
+
+玩家和开发者在自己的 Mac 上看到的结果。每行一份报告。表里没有的 Mac 也可能可以运行。
+
+| Mac | 芯片 | 内存 | macOS | 图形 | 结果 | 说明 | 来源 |
+|---|---|---|---|---|---|---|---|
+| MacBook Pro (Mac17,9) | M5 Pro, 16-core GPU | 24 GB | 27.0.1 | DXMT | ✅ 可以玩 | 12/14 实际游玩，用 Metal HUD 测量（未记录场景，帧率封顶 60）：平均 50-58 FPS；较长的几局里最低的一秒为 10-36 FPS。Metal HUD 的进程内存最高约 16 GB | 开发者 |
+| Mac17,2 | M5 | 16 GB | 27.2.1 | D3DMetal 4.0 beta 4 | ✅ 可以玩 | 与 26.2 那一行是同一台 Mac，升级 macOS 后可以启动。游戏内网页（用户中心）在 DX11 下会让游戏退出，v0.3.32 已修复 | [#6](https://github.com/SELCORE/silver-palace-launcher/issues/6), [#12](https://github.com/SELCORE/silver-palace-launcher/issues/12) |
+| Mac mini | M6 (as reported) | 16 GB | 27.2 | D3DMetal 4.0 beta 4 | ✅ 可以玩 | 4K 显示器（1 倍）：从 v0.3.21 起配合 MetalFX 以 3840x2160 渲染 | [#8](https://github.com/SELCORE/silver-palace-launcher/issues/8) |
+| Mac16,9 | M4 Max | 64 GB | 27.2.1, 26.6.2 | DXMT, D3DMetal 3.0 | ⚠️ 可以玩，有问题 | 两个版本都能打开游戏窗口。把默认浏览器从 Safari 换成 Chrome 后才能登录 | [#7](https://github.com/SELCORE/silver-palace-launcher/issues/7) |
+| MacBook Pro | M5 Max, 32-core GPU | — | 27.2.1 | D3DMetal 3.0 | ⚠️ 可以玩，有问题 | 4K 极高 + DLSS 质量：约 15 分钟后在对话场景中 GPU 卡死。关闭 MetalFX、体积雾和光照调到中后正常 | Reddit |
+| — | M4 Pro | — | 27.2.1 | D3DMetal, DX11 | ⚠️ 可以玩，有问题 | DX11 下游戏内登录页面是黑的。DirectX 设为自动或 DX12 后正常 | Discord |
+| Mac17,3 | M5 | 16 GB | 26.6.2 | DXMT | ✅ 可以玩 | 报告者玩过，说运行流畅 | [#11](https://github.com/SELCORE/silver-palace-launcher/issues/11) |
+| Mac17,2 | M5 | 16 GB | 26.2 | DXMT, D3DMetal | ❌ 游戏窗口不出现 | 两种引擎下内存都以每秒约 125 MB 增长，窗口始终不出现 | [#5](https://github.com/SELCORE/silver-palace-launcher/issues/5), [#6](https://github.com/SELCORE/silver-palace-launcher/issues/6) |
+| Mac16,6 | M4 Max | 36 GB | 15.5 | D3DMetal 3.0 | ❌ 游戏窗口不出现 | 内存以每秒约 100 MB 增长到 27 GB，窗口不出现 | [#9](https://github.com/SELCORE/silver-palace-launcher/issues/9) |
+
+尚无报告：macOS 26.3 到 26.5、8 GB 内存的 Mac、M1 和 M2 芯片，以及野外和战斗中的 FPS 与内存。**添加你的 Mac：** 打开 **设置 > 图形 > Metal HUD**，让游戏保持在最前面玩一段时间，然后选择 **报告问题 > 运行正常：分享我的 Mac 的结果**。报告会包含你的 Mac、macOS 和设置，以及上一局每分钟的内存、CPU 和 FPS（窗口出现后的前 5 分钟，通常是标题和登录，会单独统计）。不开 Metal HUD 时只有内存和 CPU。
 
 ## 安装
 

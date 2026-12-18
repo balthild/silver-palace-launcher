@@ -315,7 +315,17 @@ final class Runner: ObservableObject {
     var runtimeOK: Bool { let v = status["runtime"] ?? "없음"; return !v.isEmpty && v != "없음" }
     var prefixOK: Bool { (status["prefix"] ?? "") == "있음" }
     var wineReady: Bool { runtimeOK && prefixOK }
+    /// 가져온 D3DMetal의 큰 버전 ("4.0b4" → 4). 없으면 0
+    var d3dmetalMajor: Int { Int((status["d3dmetal"] ?? "").prefix { $0.isNumber }) ?? 0 }
     var gptkOK: Bool { let v = status["d3dmetal"] ?? "없음"; return !v.isEmpty && v != "없음" }
+    /// 기본 D3DMetal은 4 (GPTK 4.0 베타, macOS 27부터). 그보다 낮은 판을 가져왔으면 올리기를 권해요
+    static let d3dmetal4MinMacOS = 27
+    /// 이 저장소 릴리스에서 D3DMetal을 받을 수 있어요 (체크섬이 있고 macOS 27 이상)
+    var d3dmetalDLVersions: [String] { (status["d3dmetal_dl"] ?? "").split(separator: ",").map(String.init) }
+    var d3dmetalDL: Bool { !d3dmetalDLVersions.isEmpty }
+    var d3dmetalOld: Bool {
+        gptkOK && d3dmetalMajor < 4 && status["d3dmetal_chosen"] != "1" && ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= Runner.d3dmetal4MinMacOS
+    }
     var game: String { status["game"] ?? "" }
     var launcher: String { status["launcher"] ?? "" }
     var hasGame: Bool { !game.isEmpty || !launcher.isEmpty }
@@ -355,6 +365,12 @@ final class Runner: ObservableObject {
     var canPlay: Bool { loaded && wineReady && !game.isEmpty && !gameRunning && !downloading && !busy }
     var playedToday: Int { Int(status["playtime_today"] ?? "") ?? 0 }
     var playedTotal: Int { Int(status["playtime_total"] ?? "") ?? 0 }
+    var playedWeek: Int { Int(status["playtime_week"] ?? "") ?? 0 }
+    var playedGames: Int { Int(status["playtime_sessions"] ?? "") ?? 0 }
+    /// 최근 5판의 평균 FPS와 판마다 가장 낮은 1초의 평균 (기록이 없으면 nil)
+    var fpsGames: Int { Int(status["fps_games"] ?? "") ?? 0 }
+    var fpsAvg: Int? { fpsGames > 0 ? Int(status["fps_avg"] ?? "") : nil }
+    var fpsLow: Int? { fpsGames > 0 ? Int(status["fps_low"] ?? "") : nil }
 
     /// 메뉴 막대 맨 위 한 줄
     var menuStatusLine: String {
@@ -1367,6 +1383,8 @@ struct ContentView: View {
     @AppStorage("countdownExact") var countdownExact = false   // 남은 시간을 시·분·초로 (글자를 눌러 바꿔요)
     @State var askExe = false
     @StateObject var official = OfficialArt()
+    @StateObject var news = OfficialNews()
+    @AppStorage("newsHidden") var newsHidden = false   // 오른쪽 공지 판을 닫아 뒀는지
     /// 배경으로 공식 사이트 영상을 틀지 (기본은 공식 실행기 그림)
     @AppStorage("backgroundVideo") var motionBackground = false
     @Environment(\.openWindow) private var openWindow
@@ -1423,6 +1441,12 @@ struct ContentView: View {
         }
         .onDisappear { r.windowClosed() }
         .task { await official.load() }
+        .task {   // 공식 소식: 창을 여는 동안 30분마다 새로
+            while !Task.isCancelled {
+                await news.load()
+                try? await Task.sleep(for: .seconds(1800))
+            }
+        }
         .task { await ServerOpen.reschedule() }
         .task(id: motionBackground) { if motionBackground { await art.load() } }
         .alert("알림", isPresented: Binding(get: { r.notice != nil }, set: { if !$0 { r.notice = nil; r.noticeActions = [] } })) {
@@ -1511,6 +1535,14 @@ struct ContentView: View {
                         .foregroundStyle(.white.opacity(0.85))
                 }
                 Spacer()
+                if newsHidden {
+                    Button("공지") { newsHidden = false }
+                        .buttonStyle(.plain).focusable(false)
+                        .font(.system(size: 12, weight: .medium))
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(.black.opacity(0.45), in: Capsule())
+                        .help("공식 공지와 패치 노트를 다시 열어요")
+                }
                 Text("비공식").font(.system(size: 10, weight: .semibold))
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(.white.opacity(0.14), in: Capsule())
@@ -1531,7 +1563,24 @@ struct ContentView: View {
                 }
             }
             .padding(.leading, 84).padding(.trailing, 16).padding(.top, 8)
-            Spacer()
+            HStack(alignment: .top, spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Spacer(minLength: 0)
+                    heroBanners
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                // 오른쪽: 공식 공지와 패치 노트 (불러오기 전에도 자리를 지켜서 화면이 흔들리지 않아요)
+                if !newsHidden {
+                    NewsPanel(news: news)
+                        .padding(.top, 10).padding(.trailing, 16)
+                }
+            }
+        }
+        .frame(width: Self.width, height: Self.heroHeight)
+    }
+
+    /// 그림 왼쪽 아래에 쌓이는 띠들: 멈춤, 서버 오픈, 실시간 로그, 다시 시도, 런처 업데이트, 오류
+    @ViewBuilder var heroBanners: some View {
             if r.hung {
                 banner {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Ink.waiting)
@@ -1605,8 +1654,6 @@ struct ContentView: View {
                 .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 8))
                 .padding(.horizontal, 16).padding(.bottom, 8)
             }
-        }
-        .frame(width: Self.width, height: Self.heroHeight)
     }
 
     func toggleServerAlert() {
@@ -1659,10 +1706,6 @@ struct ContentView: View {
                 Text(verbatim: subtitle)
                     .font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.72))
                     .lineLimit(1).truncationMode(.middle)
-                if !r.game.isEmpty {
-                    Label { Text("오늘 \(Fmt.duration(r.playedToday)) · 모두 \(Fmt.duration(r.playedTotal))") } icon: { Image(systemName: "clock") }
-                        .font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.72))
-                }
                 // 영어·독일어처럼 글자가 길면 한 줄에 다 안 들어가요: 그때는 두 줄로 나눠서 막대가 창보다 넓어지지 않게 해요
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 12) { launcherLinks; otherLinks }.fixedSize()
@@ -1744,26 +1787,88 @@ struct ContentView: View {
             } else if r.game.isEmpty {
                 firstRunSteps
             } else {
-                // 메인 화면에는 쉬운 말만: 자세한 이름(Wine 판, D3DMetal 판, 게임 경로)은 마우스를 올리면 보여요
-                HStack {
-                    Text("준비 상태").font(.system(size: 14, weight: .bold))
-                    Spacer()
-                    showLogLink   // 게임을 켠 뒤 창을 지켜보는 동안에도 숨긴 로그를 다시 열 수 있게
-                }
-                .padding(.bottom, 1)
-                row(r.wineReady ? .ready : .next, "실행 환경", r.wineReady ? String(localized: "준비됨") : String(localized: "준비 전"),
-                    help: r.status["runtime"])
-                row(r.gptkOK ? .ready : .warn, "그래픽", r.gptkOK ? String(localized: "준비됨") : String(localized: "기본 모드 · 설정 > 그래픽"),
-                    help: r.gptkOK ? "D3DMetal \(r.status["d3dmetal"] ?? "")" : "DXMT (DX11)")
-                row(.ready, "게임", String(localized: "설치됨"), help: r.game)
-                row(r.gameRunning ? .ready : .later, "플레이",
-                    String(localized: "오늘 \(Fmt.duration(r.playedToday)) · 모두 \(Fmt.duration(r.playedTotal))"))
+                playCard
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
         .frame(width: 330, height: 106, alignment: .topLeading)
-        .background(.black.opacity(0.3), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.06)))
+        .background(Ink.panel.opacity(0.55), in: RoundedRectangle(cornerRadius: 10, style: .continuous))   // 그림이 비쳐 보이게
+    }
+
+    /// 왼쪽 카드의 평소 모습 ‘내 플레이’: 오늘, 모두(판 수), 이번 주, 평균 FPS(최근 5판). 준비 상태는 오른쪽 위 한 줄로만:
+    /// 모두 되면 ‘모두 준비됨’, 아니면 안 된 것 하나. 자세한 이름(Wine 판, D3DMetal 판, 게임 경로)은 마우스를 올리면 보여요.
+    @ViewBuilder var playCard: some View {
+        HStack {
+            Text("내 플레이").font(.system(size: 14, weight: .bold))
+            Spacer()
+            showLogLink   // 게임을 켠 뒤 창을 지켜보는 동안에도 숨긴 로그를 다시 열 수 있게
+            readiness
+        }
+        .padding(.bottom, 2)
+        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
+            GridRow {
+                stat("오늘", Fmt.duration(r.playedToday))
+                stat("모두", Fmt.duration(r.playedTotal),
+                     note: r.playedGames > 0 ? String(localized: "\(String(r.playedGames))판") : nil)
+            }
+            GridRow {
+                stat("이번 주", Fmt.duration(r.playedWeek))
+                fpsStat
+            }
+        }
+    }
+    var readinessState: (lamp: LampState, text: String, help: String) {
+            !r.wineReady ? (.next, String(localized: "실행 환경 준비 전"), r.status["runtime"] ?? "")
+            : !r.gptkOK ? (.warn, String(localized: "그래픽: 기본 모드"), "DXMT (DX11)")
+            : (.ready, String(localized: "모두 준비됨"), "Wine \(r.status["runtime"] ?? "") · D3DMetal \(r.status["d3dmetal"] ?? "")\n\(r.game)")
+    }
+    var readiness: some View {
+        let st = readinessState
+        return HStack(spacing: 5) {
+            Circle().fill(st.lamp.color).frame(width: 7, height: 7)
+            Text(verbatim: st.text).font(.system(size: 11, weight: .medium)).foregroundStyle(Ink.dim).lineLimit(1)
+        }
+        .help(st.help)
+    }
+    func stat(_ label: LocalizedStringKey, _ value: String, note: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 3) {
+                Text(label)
+                if let note { Text(verbatim: "· " + note).foregroundStyle(Ink.faint) }
+            }
+            .font(.system(size: 11)).foregroundStyle(Ink.dim).lineLimit(1)
+            Text(verbatim: value).font(.system(size: 16, weight: .semibold)).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(width: 147, alignment: .leading)
+    }
+    /// 평균 FPS: 게임이 맨 앞이던 분만, 창이 뜨고 몇 분 지난 뒤부터 잰 값 (silverctl fps_history_add)
+    var fpsStat: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 3) {
+                Text("평균 FPS")
+                if r.fpsGames > 0 { Text(verbatim: "· " + String(localized: "최근 \(String(r.fpsGames))판")).foregroundStyle(Ink.faint) }
+            }
+            .font(.system(size: 11)).foregroundStyle(Ink.dim).lineLimit(1)
+            if let avg = r.fpsAvg {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(verbatim: String(avg)).font(.system(size: 16, weight: .semibold)).monospacedDigit()
+                    if let low = r.fpsLow {
+                        Text("가장 낮을 때 \(String(low))").font(.system(size: 11)).foregroundStyle(Ink.dim)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(verbatim: "—").font(.system(size: 16, weight: .semibold))
+                    Text(r.settings["record"] == "light" ? "최소 기록 중이에요" : "한 판 하면 보여요")
+                        .font(.system(size: 11)).foregroundStyle(Ink.faint)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                }
+            }
+        }
+        .frame(width: 147, alignment: .leading)
+        .help("게임 창이 맨 앞에 있던 때만 재요. 타이틀과 로그인 화면(창이 뜨고 처음 몇 분)은 빼요. 기록 수준은 설정 > 그래픽에서 바꿔요.")
     }
     /// 실시간 로그를 숨겨 두었으면 다시 켜는 작은 단추
     /// 받기, 준비, 게임시작, 게임 창 지켜보기 가운데 하나가 돌고 있어요 (실시간 로그를 보여 줄 때)
@@ -1781,16 +1886,6 @@ struct ContentView: View {
         }
     }
     var downloadDetail: String { r.downloadDetail }
-    func row(_ s: LampState, _ t: LocalizedStringKey, _ d: String, help: String? = nil) -> some View {
-        HStack(spacing: 8) {
-            Circle().fill(s.color.opacity(s == .later ? 0.4 : 1)).frame(width: 7, height: 7)
-            Text(t).font(.system(size: 12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
-                .frame(width: 70, alignment: .leading)
-            Text(verbatim: d).font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.65)).lineLimit(1).truncationMode(.middle)
-        }
-        .help(help ?? "")
-    }
-
     /// 게임이 아직 없을 때: 준비 → 공식 실행기 설치 → 게임 받기 세 단계와 지금 할 차례
     @ViewBuilder var firstRunSteps: some View {
         let done = [r.wineReady, !r.launcher.isEmpty, false]
@@ -1988,6 +2083,45 @@ struct LogSheet: View {
     }
 }
 
+/// D3DMetal을 받기 전에 Apple 사용권을 보여 주고 동의를 받아요 (Apple 사용권 2A(iii): 돈을 받지 않는 배포만 허락돼요)
+struct D3DMetalLicenseSheet: View {
+    @ObservedObject var r: Runner
+    let ver: String
+    @Environment(\.dismiss) var dismiss
+    @State var text = ""
+    @State var failed = false
+    @State var agreed = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(verbatim: String(localized: "Apple 사용권 (D3DMetal)") + (ver == "4" ? " 4.0 beta" : " 3.0")).font(.system(size: 15, weight: .semibold))
+            Text("D3DMetal은 Apple의 Game Porting Toolkit에 든 파일이에요. 이 런처는 Apple 사용권에 따라 고치지 않은 파일을 돈을 받지 않고 나눠 줘요. 받기 전에 아래 사용권을 읽어 주세요.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                Text(verbatim: text.isEmpty ? (failed ? String(localized: "Apple 사용권을 받지 못했어요.") : String(localized: "불러오는 중…")) : text)
+                    .font(.system(size: 11)).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+            }
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Ink.well))
+            Toggle("Apple 사용권을 읽었고 동의해요", isOn: $agreed).disabled(text.isEmpty)
+            HStack {
+                Spacer()
+                Button("취소") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("동의하고 받기") { r.run(["get-d3dmetal", "--accept", ver]); dismiss() }
+                    .keyboardShortcut(.defaultAction).disabled(!agreed || text.isEmpty || r.busy)
+            }
+        }
+        .padding(20)
+        .frame(width: 640, height: 520)
+        .foregroundStyle(Ink.silver)
+        .background(Ink.ground)
+        .onAppear {
+            r.run(["d3dmetal-license", ver], quiet: true) { out, ok in
+                if ok, !out.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { text = out } else { failed = true }
+            }
+        }
+    }
+}
+
 // MARK: - 설정 패널 (게임 / Wine / 그래픽 / 런처 / 고급)
 
 struct SettingsPanel: View {
@@ -1998,6 +2132,8 @@ struct SettingsPanel: View {
     @Binding var tab: Int          // 메인 창이 열 칸을 정해요 (오류·알림의 해결 단추)
     @State var extraArgs = ""
     @State var askRollback = false
+    @State var showD3DMetalLicense = false
+    @State var d3dVer = "4"
 
     /// 공식 실행기의 게임 설정 창 모양: 위에 톱니와 제목, 왼쪽에 항목 목록, 오른쪽에 둥근 카드들(그룹 폼)
     var body: some View {
@@ -2030,7 +2166,7 @@ struct SettingsPanel: View {
                     switch tab {
                     case 0: gameTab
                     case 1: wineTab
-                    case 2: graphicsTab
+                    case 2: graphicsTab.sheet(isPresented: $showD3DMetalLicense) { D3DMetalLicenseSheet(r: r, ver: d3dVer) }
                     case 3: launcherTab
                     default: advancedTab
                     }
@@ -2202,16 +2338,45 @@ struct SettingsPanel: View {
                     .disabled((r.settings["engine"] ?? "d3dmetal") != "d3dmetal")
                 Text("켜면 게임의 안티에일리어싱 목록에 DLSS가 생기고, DLSS가 Apple의 MetalFX 업스케일러로 돌아가요. ACE가 이를 어떻게 보는지는 아직 몰라요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if r.d3dmetalMajor >= 4 {   // D3DMetal 3에는 Metal 4 방식이 없어요
+                    Toggle("Metal 4로 그리기", isOn: r.toggle("metal4"))
+                        .disabled((r.settings["engine"] ?? "d3dmetal") != "d3dmetal")
+                    Text("게임을 하다가 화면이 굳으면 꺼 보세요. 끄면 D3DMetal 4가 DX12를 예전 Metal 3 방식으로 그려요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
                 LabeledContent("D3DMetal") {
                     HStack {
                         Text(verbatim: r.gptkOK ? String(localized: "버전 \(r.status["d3dmetal"] ?? "")") : String(localized: "없음"))
                             .foregroundStyle(.secondary)
+                        if r.d3dmetalDL && (!r.gptkOK || r.d3dmetalOld) {
+                            Button("D3DMetal 받기…") { d3dVer = r.d3dmetalDLVersions[0]; showD3DMetalLicense = true }.disabled(r.busy)
+                        }
                         Button("Apple에서 받기") { NSWorkspace.shared.open(Runner.gptkPage) }
                             .help("Apple 개발자 사이트의 내려받기 목록을 열어요 (Apple 계정으로 로그인)")
                         Button(r.gptkOK ? "다시 가져오기…" : "가져오기…") { r.importGPTK() }.disabled(r.busy)
                     }
                 }
+                if r.d3dmetalDLVersions.count > 1 && r.gptkOK {
+                    Picker("D3DMetal 판", selection: Binding(get: { String(r.d3dmetalMajor) },
+                                                            set: { v in if v != String(r.d3dmetalMajor) { d3dVer = v; showD3DMetalLicense = true } })) {
+                        ForEach(r.d3dmetalDLVersions, id: \.self) { v in
+                            Text(v == "4" ? String(localized: "4.0 베타 (기본)") : String(localized: "3.0")).tag(v)
+                        }
+                        if !r.d3dmetalDLVersions.contains(String(r.d3dmetalMajor)) {
+                            Text(verbatim: r.status["d3dmetal"] ?? "").tag(String(r.d3dmetalMajor))
+                        }
+                    }
+                    .disabled(r.busy)
+                    Text("바꾸면 그 판을 받아서 바로 바꿔 끼워요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요. 4.0 베타에서 화면이 굳거나 게임이 안 켜지면 3.0으로 바꿔 보세요.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
                 Text("1. ‘Apple에서 받기’로 ‘Evaluation environment for Windows games’ 디스크 이미지를 받아요. 2. ‘가져오기…’를 누르고 받은 파일을 골라요 (디스크 이미지를 열어 두었으면 바로 가져와요).")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("macOS 27부터는 4.0 베타(가장 새 베타)를 받아요. 이 런처는 D3DMetal 4를 기본으로 맞춰요. macOS가 그보다 낮으면 3.0을 받아요.")
+                    .font(.caption).foregroundStyle(r.d3dmetalOld ? Ink.waiting : .secondary).fixedSize(horizontal: false, vertical: true)
+                Toggle("16GB 맥 그래픽 메모리 줄이기", isOn: r.toggle("vram_cap"))
+                    .disabled((r.settings["engine"] ?? "d3dmetal") != "d3dmetal")
+                Text("메모리가 16GB 이하인 맥에서만 걸려요. D3DMetal이 게임에 알려 주는 그래픽 메모리를 맥 메모리의 절반으로 줄여서 (16GB 맥은 8GB) macOS와 Wine이 쓸 메모리를 남겨요. 게임 중에 바꾸면 다음 게임시작부터 적용돼요.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Section {
@@ -2246,6 +2411,14 @@ struct SettingsPanel: View {
                 Text("macOS 화면 배율이 1배면(4K 모니터를 3840x2160으로 쓸 때 등) 게임이 8K로 커지지 않게 저절로 꺼져요.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Toggle("Metal HUD (FPS와 GPU 시간 표시)", isOn: r.toggle("metal_hud"))
+                Picker("게임 기록", selection: r.binding("record")) {
+                    Text("전체 (플레이 시간, FPS, 성능)").tag("full")
+                    Text("최소 (플레이 시간만)").tag("light")
+                }
+                Text(r.settings["record"] == "light"
+                     ? "게임하는 동안 플레이 시간만 적어요. 메인 화면의 평균 FPS와 문제 보고의 성능 기록이 비어요."
+                     : "1분마다 FPS(화면에 보이지 않는 Metal HUD로), CPU, 메모리를 적어요. 성능에는 거의 영향이 없지만, 신경 쓰이면 최소로 바꿔 주세요.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Section {
                 Toggle("게임하는 동안 macOS 게임 모드 켜기", isOn: r.toggle("game_mode_force"))

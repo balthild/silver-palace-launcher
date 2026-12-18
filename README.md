@@ -18,7 +18,7 @@ Not affiliated with Elementa Games, Epic Games, Apple or CodeWeavers. Any risk t
 
 ### Expected Mac specs (estimates)
 
-These are estimates, not tested limits: so far only one Mac has been tested, and only up to the title screen (the servers open on December 14, 2026). The game is a Windows PC game that runs through Wine and Rosetta 2, so a Mac needs more than the official Windows specs (GTX 1060 and 12 GB RAM minimum, RTX 3060 and 16 GB recommended) suggest. Reports from other Macs are welcome.
+These are estimates, not tested limits. They follow the reports in the [Mac compatibility](#mac-compatibility-reports-so-far) table below, which has field and combat numbers only as players send them. The game is a Windows PC game that runs through Wine and Rosetta 2, so a Mac needs more than the official Windows specs (GTX 1060 and 12 GB RAM minimum, RTX 3060 and 16 GB recommended) suggest.
 
 | | Minimum (estimate) | Recommended (estimate) | Tested |
 |---|---|---|---|
@@ -28,6 +28,24 @@ These are estimates, not tested limits: so far only one Mac has been tested, and
 | Free space | 115 GB for the game + about 1 GB for Wine | Same, plus room for patches | |
 | Silver Wine | Low-spec (about 56 MB download, about 1 GB less on disk; not faster) | Standard | Both |
 | Settings | Low quality, upscaler on, 30 FPS limit | High quality, DLSS (MetalFX), 60 FPS | Title screen at 3600x2338, high quality: 60 FPS at 60 Hz (GPU about 12 ms a frame); 107-120 FPS at 120 Hz with DLSS (MetalFX). The game used about 2.2-2.8 GB of memory and 1.5-2.5 CPU cores at 60 FPS |
+
+### Mac compatibility (reports so far)
+
+What players and the maintainer saw on their own Macs. One report per row; a Mac that is not listed may still work.
+
+| Mac | Chip | Memory | macOS | Graphics | Result | Notes | Source |
+|---|---|---|---|---|---|---|---|
+| MacBook Pro (Mac17,9) | M5 Pro, 16-core GPU | 24 GB | 27.0.1 | DXMT | ✅ Plays | Play on 12/14, measured with Metal HUD (scenes not noted, frames capped at 60): 50-58 FPS on average; in the longer sessions the worst second was 10-36 FPS. Metal HUD's process memory peaked at about 16 GB | maintainer |
+| Mac17,2 | M5 | 16 GB | 27.2.1 | D3DMetal 4.0 beta 4 | ✅ Plays | The same Mac as the 26.2 row, after updating macOS. In-game web pages (User Center) closed the game on DX11 until v0.3.32 | [#6](https://github.com/SELCORE/silver-palace-launcher/issues/6), [#12](https://github.com/SELCORE/silver-palace-launcher/issues/12) |
+| Mac mini | M6 (as reported) | 16 GB | 27.2 | D3DMetal 4.0 beta 4 | ✅ Plays | 4K display at 1x: 3840x2160 with MetalFX since v0.3.21 | [#8](https://github.com/SELCORE/silver-palace-launcher/issues/8) |
+| Mac16,9 | M4 Max | 64 GB | 27.2.1, 26.6.2 | DXMT, D3DMetal 3.0 | ⚠️ Plays, with a problem | The game window opens on both. Sign-in only worked after changing the default browser from Safari to Chrome | [#7](https://github.com/SELCORE/silver-palace-launcher/issues/7) |
+| MacBook Pro | M5 Max, 32-core GPU | — | 27.2.1 | D3DMetal 3.0 | ⚠️ Plays, with a problem | 4K Very High with DLSS Quality: GPU hang in a dialogue scene after about 15 minutes. Fine with MetalFX off and volumetric fog and lighting at Medium | Reddit |
+| — | M4 Pro | — | 27.2.1 | D3DMetal, DX11 | ⚠️ Plays, with a problem | The in-game login page stayed black on DX11. Fine with DirectX set to Auto or DX12 | Discord |
+| Mac17,3 | M5 | 16 GB | 26.6.2 | DXMT | ✅ Plays | The reporter played and said it ran smoothly | [#11](https://github.com/SELCORE/silver-palace-launcher/issues/11) |
+| Mac17,2 | M5 | 16 GB | 26.2 | DXMT, D3DMetal | ❌ No game window | Memory grows about 125 MB a second and the window never opens, with both engines | [#5](https://github.com/SELCORE/silver-palace-launcher/issues/5), [#6](https://github.com/SELCORE/silver-palace-launcher/issues/6) |
+| Mac16,6 | M4 Max | 36 GB | 15.5 | D3DMetal 3.0 | ❌ No game window | Memory grows about 100 MB a second to 27 GB and the window never opens | [#9](https://github.com/SELCORE/silver-palace-launcher/issues/9) |
+
+Not reported yet: macOS 26.3 to 26.5, Macs with 8 GB, M1 and M2 chips, and FPS and memory in the field and in combat. **Add your Mac:** turn on **Settings > Graphics > Metal HUD**, play for a while with the game in front, then choose **Report a Problem > It works: share my Mac's results**. The report includes your Mac, macOS and settings, and the last game's memory, CPU and FPS for each minute (the first 5 minutes after the window opens, usually the title and login, are counted apart from the rest). Without Metal HUD the report has memory and CPU only.
 
 ## Install
 
@@ -155,9 +173,27 @@ placeholders, that every string in the app and in `silverctl.sh` messages has a 
 ## Why D3DMetal
 
 Silver Palace is an Unreal Engine 5 game with both D3D11 and D3D12 (SM6) renderers. DXMT only supports D3D11, so the default
-engine is D3DMetal from Apple's GPTK, which handles D3D11 and D3D12. GPTK cannot be redistributed: download
-"Evaluation environment for Windows games" from developer.apple.com yourself and import it in Settings > Graphics.
-Without it the launcher falls back to DXMT and starts the game with `-dx11`.
+engine is D3DMetal from Apple's GPTK, which handles D3D11 and D3D12. Without it the launcher falls back to DXMT and
+starts the game with `-dx11`.
+
+The default is D3DMetal 4 from the GPTK 4.0 beta 4 (it needs macOS 27). Apple's GPTK license allows non-commercial
+distribution of the whole D3DMetal.framework and the redist files (sections 2A(iii) and 2C), so the `d3dmetal-4.0b4`
+release of this repo has the GPTK 4.0 beta 4 `redist` folder, unmodified, with Apple's License.rtf. On macOS 27 the
+launcher shows that license in Settings > Graphics > Get D3DMetal 4 and downloads it only after you agree
+(`./silverctl.sh d3dmetal-license`, `./silverctl.sh get-d3dmetal --accept`); it checks the SHA-256 and Apple's
+signature before installing. The `d3dmetal-3.0` release holds GPTK 3.0 the same way: Settings > Graphics > D3DMetal
+version switches between 4.0 beta (default) and 3.0 (`get-d3dmetal --accept 3`; 3.0 also runs below macOS 27).
+This launcher is free, which that license requires. You can still download
+"Evaluation environment for Windows games" from developer.apple.com and import it yourself (Settings > Graphics >
+Import…); on older macOS, use GPTK 3.0 that way. If a Mac on macOS 27 still has an imported D3DMetal 3,
+Settings > Graphics suggests getting D3DMetal 4.
+
+On Macs with 16 GB of memory or less, D3DMetal would tell the game it can use about two thirds of the Mac's memory as
+graphics memory (Metal's recommended working set, about 10.7 GB on a 16 GB Mac). The launcher lowers that to half of the
+Mac's memory (8 GB on a 16 GB Mac) so macOS and Wine keep enough: `spvram.dylib` (`app/spvram.m`) is loaded into the
+Wine processes and caps `recommendedMaxWorkingSetSize`, which D3DMetal passes on to the game. Setting `vram_cap`
+(Settings > Graphics) is off by default until it has been tried in game (ACE has not been tested with it); Macs with more than 16 GB are not touched. `SILVER_VRAM_CAP_MB=<MB>`
+forces a value for testing.
 
 ## Command line
 
@@ -199,15 +235,16 @@ Play restarts it.)
 
 ## Wine runtime
 
-The launcher uses one Wine: Silver Wine (`silver-wine-cx26.3.0-dxmt0.80-sp12`), built only for this game from CrossOver
+The launcher uses one Wine: Silver Wine (`silver-wine-cx26.3.0-dxmt0.80-sp13`), built only for this game from CrossOver
 26.3 sources with DXMT 0.80 and the ACE patches below. It is built on a Mac with `runtime/release-wine-mac.sh` and
-published as the `wine-sp12` release (and `wine-sp12-lite` for slower Macs); the launcher checks its SHA-256 before installing it. Since sp3 a game window
+published as the `wine-sp13` release (and `wine-sp13-lite` for slower Macs); the launcher checks its SHA-256 before installing it. Since sp3 a game window
 that cannot be seen (behind other windows, or with the screen locked) draws at most 60 frames a second, as a visible
 one does on a 60 Hz display: on the title screen behind another window that saved about 0.8 CPU core. Since sp10 Wine
 is built with SDL2, so a DualSense, DualShock 4, Switch Pro or other known controller reaches the game as an XInput
 controller (the only way the game reads controllers; before, only Xbox controllers worked). Since sp11 small stick moves near
 the centre are ignored, so they do not make the game switch its button prompts between controller and keyboard. Since sp12 a folder on an external disk
 (`Z:\Volumes\<disk>\...`) reports its free space, so the official installer no longer shows "Storage available: -1B" there.
+Since sp13 the Dock and menu bar stay hidden while the game is full screen and in front, so the pointer at the bottom edge no longer brings up the Dock and the Mac cursor.
 
 - `install-runtime` replaces the Wine in `wine/` in place. It refuses while the game, the official launcher or any other
   Wine program runs, and puts the old Wine back if the swap fails.
