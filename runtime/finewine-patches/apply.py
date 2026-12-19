@@ -137,7 +137,7 @@ def patch_signal_arm64ec_c(s: str) -> str:
             "static struct {\n"
             "    ULONG_PTR host_page;\n"
             "    DWORD tid;\n"
-            "} active_host_pages[64];\n"
+            "} active_host_pages[256];\n"
             "\n"
             "int arm64ec_acquire_host_page( ULONG_PTR host_page )\n"
             "{\n"
@@ -243,12 +243,67 @@ def patch_signal_arm64ec_c(s: str) -> str:
             "}"
         )
         s = replace_once(s, target_prot, repl_prot, "signal_arm64ec.c host-page table and NtProtectVirtualMemory")
+    elif "} active_host_pages[64];" in s:
+        s = s.replace("} active_host_pages[64];", "} active_host_pages[256];", 1)
 
     return s
 
 
 def patch_exception_c(s: str) -> str:
+    if "wait_host_page_release" in s:
+        return s
+
+    wait_fn = (
+        "static void wait_host_page_release( ULONG_PTR host_page, DWORD cur_tid )\n"
+        "{\n"
+        "    DWORD owner_tid = 0;\n"
+        "    int tries;\n"
+        "    LARGE_INTEGER delay;\n"
+        "\n"
+        "    delay.QuadPart = -10000; /* 1 ms relative */\n"
+        "    for (tries = 0; tries < 500; tries++)\n"
+        "    {\n"
+        "        if (!arm64ec_is_host_page_active( host_page, &owner_tid ) || owner_tid == cur_tid)\n"
+        "            return;\n"
+        "        NtYieldExecution();\n"
+        "    }\n"
+        "    for (tries = 0; tries < 2000; tries++)\n"
+        "    {\n"
+        "        if (!arm64ec_is_host_page_active( host_page, &owner_tid ) || owner_tid == cur_tid)\n"
+        "            return;\n"
+        "        NtDelayExecution( FALSE, &delay );\n"
+        "    }\n"
+        "}\n"
+    )
+    wait_loop_1 = (
+        "                    int tries;\n"
+        "                    for (tries = 0; tries < 5000 && arm64ec_is_host_page_active( host_page, NULL ); tries++)\n"
+        "                        NtYieldExecution();"
+    )
+    wait_call_1 = "                    wait_host_page_release( host_page, (DWORD)(ULONG_PTR)NtCurrentTeb()->ClientId.UniqueThread );"
+    wait_loop_2 = (
+        "                    int tries;\n"
+        "                    for (tries = 0; tries < 5000 && arm64ec_is_host_page_active( host_page, &owner_tid ) && owner_tid != cur_tid; tries++)\n"
+        "                        NtYieldExecution();"
+    )
+    wait_call_2 = "                    wait_host_page_release( host_page, cur_tid );"
+    wait_loop_3 = (
+        "                        int tries;\n"
+        "                        for (tries = 0; tries < 5000 && arm64ec_is_host_page_active( next_hp, NULL ); tries++)\n"
+        "                            NtYieldExecution();"
+    )
+    wait_call_3 = "                        wait_host_page_release( next_hp, (DWORD)(ULONG_PTR)NtCurrentTeb()->ClientId.UniqueThread );"
+
     if "prefault_host_page_siblings" in s:
+        s = replace_once(
+            s,
+            "        }\n    }\n}\n#endif\n\n/*******************************************************************\n *\t\tdispatch_exception",
+            "        }\n    }\n}\n\n" + wait_fn + "#endif\n\n/*******************************************************************\n *\t\tdispatch_exception",
+            "exception.c upgrade wait_host_page_release helper",
+        )
+        s = replace_once(s, wait_loop_1, wait_call_1, "exception.c upgrade wait loop 1")
+        s = replace_once(s, wait_loop_2, wait_call_2, "exception.c upgrade wait loop 2")
+        s = replace_once(s, wait_loop_3, wait_call_3, "exception.c upgrade wait loop 3")
         return s
 
     target_hdr = (
@@ -343,7 +398,8 @@ def patch_exception_c(s: str) -> str:
         "            arm64ec_notify_exec_page( (void *)sub, 0x1000, mbi.Protect );\n"
         "        }\n"
         "    }\n"
-        "}\n"
+        "}\n\n"
+        + wait_fn +
         "#endif\n"
         "\n"
         "/*******************************************************************\n"
@@ -383,9 +439,7 @@ def patch_exception_c(s: str) -> str:
         "                int acq = arm64ec_acquire_host_page( host_page );\n"
         "                if (acq == 0)\n"
         "                {\n"
-        "                    int tries;\n"
-        "                    for (tries = 0; tries < 5000 && arm64ec_is_host_page_active( host_page, NULL ); tries++)\n"
-        "                        NtYieldExecution();\n"
+        "                    wait_host_page_release( host_page, (DWORD)(ULONG_PTR)NtCurrentTeb()->ClientId.UniqueThread );\n"
         "                    if (!NtQueryVirtualMemory( GetCurrentProcess(), (void *)page, MemoryBasicInformation,\n"
         "                                               &mbi, sizeof(mbi), NULL ) &&\n"
         "                        (mbi.Protect & 0xff) != PAGE_NOACCESS)\n"
@@ -409,9 +463,7 @@ def patch_exception_c(s: str) -> str:
         "\n"
         "                if (arm64ec_is_host_page_active( host_page, &owner_tid ) && owner_tid != cur_tid)\n"
         "                {\n"
-        "                    int tries;\n"
-        "                    for (tries = 0; tries < 5000 && arm64ec_is_host_page_active( host_page, &owner_tid ) && owner_tid != cur_tid; tries++)\n"
-        "                        NtYieldExecution();\n"
+        "                    wait_host_page_release( host_page, cur_tid );\n"
         "                    NtContinue( context, FALSE );\n"
         "                }\n"
         "\n"
@@ -430,9 +482,7 @@ def patch_exception_c(s: str) -> str:
         "                    next_acq = arm64ec_acquire_host_page( next_hp );\n"
         "                    if (next_acq == 0)\n"
         "                    {\n"
-        "                        int tries;\n"
-        "                        for (tries = 0; tries < 5000 && arm64ec_is_host_page_active( next_hp, NULL ); tries++)\n"
-        "                            NtYieldExecution();\n"
+        "                        wait_host_page_release( next_hp, (DWORD)(ULONG_PTR)NtCurrentTeb()->ClientId.UniqueThread );\n"
         "                        NtContinue( context, FALSE );\n"
         "                    }\n"
         "                    ERR( \"arm64ec: cross-page exec fault at %p -> prefaulting next page %p\\n\",\n"

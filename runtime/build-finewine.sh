@@ -62,29 +62,38 @@ cmd_build() {
   fi
 }
 
+STAGE_DIR=""
+cleanup_stage() {
+  [ -n "${STAGE_DIR:-}" ] && rm -rf "$STAGE_DIR"
+}
+
 cmd_package() {
-  local rt="$WORK/build/finewine-runtime" out_dir="$WORK/out" stage d f
+  local rt="$WORK/build/finewine-runtime" out_dir="$WORK/out" d f
   [ -x "$rt/bin/wine" ] || { echo "Built runtime not found at $rt (run build first)" >&2; exit 1; }
   mkdir -p "$out_dir"
-  stage="$(mktemp -d)"
-  trap 'rm -rf "$stage"' EXIT
-  /bin/cp -PR "$rt" "$stage/wine"
+  STAGE_DIR="$(mktemp -d)"
+  trap cleanup_stage EXIT
+  /bin/cp -PR "$rt" "$STAGE_DIR/wine"
   for d in aarch64-windows i386-windows; do
-    if [ -d "$stage/wine/lib/dxmt/$d" ]; then
-      for f in "$stage/wine/lib/dxmt/$d"/*.dll; do
-        [ -e "$f" ] && /bin/cp -P "$f" "$stage/wine/lib/wine/$d/"
+    if [ -d "$STAGE_DIR/wine/lib/dxmt/$d" ]; then
+      for f in "$STAGE_DIR/wine/lib/dxmt/$d"/*.dll; do
+        [ -e "$f" ] && /bin/cp -P "$f" "$STAGE_DIR/wine/lib/wine/$d/"
       done
     fi
   done
-  [ -f "$stage/wine/lib/wine/aarch64-windows/nvngx.dll" ] && chmod 644 "$stage/wine/lib/wine/aarch64-windows/nvngx.dll"
-  cat > "$stage/wine/.silver-wine" <<EOF
+  [ -f "$STAGE_DIR/wine/lib/wine/aarch64-windows/nvngx.dll" ] && chmod 644 "$STAGE_DIR/wine/lib/wine/aarch64-windows/nvngx.dll"
+  cat > "$STAGE_DIR/wine/.silver-wine" <<EOF
 name=$PKG_NAME
 arch=arm64
 ace=builtin
 fex=1
 macos_min=15.0
 EOF
-  XZ_OPT="-T0 -6" tar -cJf "$out_dir/$PKG_NAME.tar.xz" -C "$stage" wine
+  if command -v xz >/dev/null 2>&1; then
+    tar -cf - -C "$STAGE_DIR" wine | xz -T0 -6 > "$out_dir/$PKG_NAME.tar.xz"
+  else
+    XZ_OPT="-T0 -6" tar -cJf "$out_dir/$PKG_NAME.tar.xz" -C "$STAGE_DIR" wine
+  fi
   (cd "$out_dir" && shasum -a 256 "$PKG_NAME.tar.xz" > "$PKG_NAME.tar.xz.sha256")
   echo "Created $out_dir/$PKG_NAME.tar.xz"
 }
