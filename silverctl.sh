@@ -277,10 +277,18 @@ wine_env() {
   if [ "$(setting metal4)" = 0 ]; then extra+=(D3DM_MTL4=0); fi
   # 그래픽 메모리 상한 (메모리 16GB 이하 맥, D3DMetal): D3DMetal은 맥이 권하는 GPU 작업 크기(16GB 맥에서 약 10.7GB)를 게임에
   # 그래픽 메모리로 알려 줘요. 게임이 그만큼 채우면 macOS와 Wine이 쓸 메모리가 모자라서, spvram.dylib이 그 값을 줄여요.
-  local vc lib lib_path="$WINE_DIR/lib:$WINE_DIR/lib/external:/usr/lib"
+  local vc lib insert_libs="" lib_path="$WINE_DIR/lib:$WINE_DIR/lib/external:/usr/lib"
   if [ "$(runtime_arch)" = arm64 ]; then lib_path="$WINE_DIR/lib/external:$WINE_DIR/lib:/usr/lib"; fi
   vc="$(vram_cap_mb)"
-  if [ "$vc" -gt 0 ] && lib="$(res_exe spvram.dylib)"; then extra+=(SILVER_VRAM_CAP_MB="$vc" DYLD_INSERT_LIBRARIES="$lib"); fi
+  if [ "$vc" -gt 0 ] && lib="$(res_exe spvram.dylib)"; then
+    extra+=(SILVER_VRAM_CAP_MB="$vc")
+    insert_libs="$lib"
+  fi
+  if metalfx_active && [ "$(runtime_arch)" = arm64 ] && [ "$(macos_major)" -lt 26 ] && [ "${SILVER_METALFX_PROXY:-1}" != 0 ] && lib="$(res_exe spmfx.dylib)"; then
+    extra+=(SILVER_METALFX_PROXY=1)
+    insert_libs="${insert_libs:+$insert_libs:}$lib"
+  fi
+  if [ -n "$insert_libs" ]; then extra+=(DYLD_INSERT_LIBRARIES="$insert_libs"); fi
   # ROSETTA_ADVERTISE_AVX=1: Rosetta can run AVX/AVX2 but hides them (and OSXSAVE/XCR0) from CPUID by default.
   # The game's network plugin uses libsodium AES-256-GCM, which needs AVX; without it the client refuses to
   # connect ("AES-256-GCM is unavailable") and Start on the title screen does nothing.
