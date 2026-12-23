@@ -327,7 +327,15 @@ wine_env() {
   if [ "$(engine_current)" = d3dmetal ] && ! runtime_arm64; then   # arm64 Wine엔 D3DMetal이 없어요
     if [ "$(setting raytracing)" = 1 ]; then
       extra+=(D3DM_SUPPORT_DXR=1 D3DM_VENDOR_ID=0x10de D3DM_DEVICE_ID=0x2b85 "D3DM_DEVICE_DESCRIPTION=NVIDIA GeForce RTX 5090")
-    else extra+=(D3DM_SUPPORT_DXR=0); fi
+    else
+      extra+=(D3DM_SUPPORT_DXR=0)
+      if metalfx_active; then
+        # D3DM_ENABLE_METALFX=1 switches VendorId to 0x10de (NVIDIA) while leaving Description as
+        # "AMD Compatibility Mode", causing UE5's GPU tier table to drop into a low-LOD NVIDIA fallback
+        # (even under TSR). RTX 3060 is the lowest NVIDIA tier that preserves normal mesh LOD.
+        extra+=("D3DM_DEVICE_DESCRIPTION=${D3DM_DEVICE_DESCRIPTION:-NVIDIA GeForce RTX 3060}")
+      fi
+    fi
   fi
   # 그래픽 메모리 상한 (메모리 16GB 이하 맥, D3DMetal): D3DMetal은 맥이 권하는 GPU 작업 크기(16GB 맥에서 약 10.7GB)를 게임에
   # 그래픽 메모리로 알려 줘요. 게임이 그만큼 채우면 macOS와 Wine이 쓸 메모리가 모자라서, spvram.dylib이 그 값을 줄여요.
