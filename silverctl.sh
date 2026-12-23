@@ -252,6 +252,15 @@ wine_env() {
       # FineWine patch 0099 hides embedded Authenticode signatures on Wine builtin PEs unless opted in.
       # NGX 3.10.6 verifies C:\windows\system32\nvngx.dll via CryptQueryObject + WinVerifyTrust before loading it.
       extra+=(FINEWINE_TRUST_FINEWINE_NVNGX=1)
+      if [ "$(macos_major)" -lt 26 ]; then
+        # macOS 15 MetalPerformanceShadersGraph runs WriteA17PlistPass -> llvm::ToolOutputFile
+        # -> RemoveFileOnSignal on a background prewarm thread, permanently overwriting Wine's
+        # SIGBUS/SIGSEGV/SIGILL/SIGTRAP handlers with LLVM's SignalHandler (and occasionally
+        # throwing uncaught std::filesystem::filesystem_error in writePlist).
+        # Forcing MPSGraph device placement to GPU (1) skips ANECompilerHelper/writePlist while
+        # keeping MetalFX V3 output identical.
+        extra+=(MPSGRAPH_FORCE_DEVICE_PLACEMENT="${MPSGRAPH_FORCE_DEVICE_PLACEMENT:-1}")
+      fi
     fi
   fi
   if [ "$(runtime_arch)" = arm64 ]; then
