@@ -124,6 +124,16 @@ Under D3DMetal DX12, exiting the game caused UE5 `SetFullscreenState(FALSE)` to 
 
 Setting `HKCU\Software\Wine\X11 Driver\EmulateModeset = Y` in `apply_settings()` emulates display mode changes virtually inside Wine and completely prevents the system blackout on exit.
 
+### 4.4 Enabling DLSS-SR / DLAA (MetalFX) on macOS 15
+
+Enabling `metalfx=1` on macOS 15.7.7 with stock D3DMetal 4.0b4 and FineWine hits three separate gates, all handled automatically in `silverctl.sh`:
+
+1. **D3DMetal OS check (`ngx::taauRuntimeCheck`)**: On `arm64`, `D3DMetal 4.0b4` hardcodes `mov w0, #0x1a00` (macOS 26.0+) at virtual address `0x242974` (fat binary file offset `0x96e974`). However, macOS 15's `MetalFX.framework` exposes all 22 core Metal 3 `MTLFXTemporalScaler` selectors, and D3DMetal already guards macOS 26-only selectors (`setOutputResolutionMotionVectorsEnabled:`, `setJitteredMotionVectorsEnabled:`, subrect offsets) behind runtime capability flags. On macOS `< 26` + `arm64`, `d3dmetal_patch_macos15()` backs up `D3DMetal.framework.orig`, patches that single instruction to `mov w0, #0x0f00` (macOS 15.0+), and ad-hoc re-signs the framework. It runs in `cmd_gptk_import()` and `engine_apply()`, and `d3dmetal_stale()` compares `D3DMetal.framework/Versions/A/D3DMetal` so patched binaries sync to `wine/lib/external/`. DLSS-G and DLSS-RR stay unavailable on macOS 15 because `MTLFXFrameInterpolatorDescriptor` and `MTLFXTemporalDenoisedScalerDescriptor` do not exist.
+2. **FineWine `wintrust.dll` signature gate**: Silver Palace's NGX 3.10.6 loader calls `CryptQueryObject` + `WinVerifyTrust` before loading `C:\windows\system32\nvngx.dll`. Although D3DMetal's `nvngx.dll` carries a valid Apple Inc. / DigiCert Authenticode signature, its `"Wine builtin DLL"` header triggers FineWine patch `0099`, which hides the signature unless opted in. When `metalfx_active` on `arm64`, `wine_env()` exports `FINEWINE_TRUST_FINEWINE_NVNGX=1`.
+3. **NGX 3.10.6 registry key (`NGXPath`)**: NGX 3.10.6+ looks for `NGXPath` instead of `FullPath`, whereas D3DMetal only writes `FullPath`. When `metalfx_active` on `arm64`, `apply_settings()` writes `NGXPath = C:\windows\system32` under `HKLM\Software\NVIDIA Corporation\Global\NGXCore`, `HKLM\System\CurrentControlSet\Services\nvlddmkm\NGXCore`, and `HKLM\System\CurrentControlSet\Services\nvlddmkm\Parameters\NGXCore`.
+
+Do not force `D3DM_DEVICE_DESCRIPTION="NVIDIA GeForce RTX 4090"` by default. It unlocks the game's Ray Tracing toggle, but also causes auto-detection to raise scalability presets to RTX 4090 high/ultra tiers and cuts M4 Pro FPS below 30. DLSS-SR and DLAA appear without overriding the adapter description.
+
 ## 5. Launcher, DPI, CN Client, and macOS 15 Quirks
 
 ### 5.1 macOS 15 Gating & CN Launcher Support
@@ -199,7 +209,7 @@ Notes:
    "$CTL" get-d3dmetal --accept 4
    "$CTL" setup
    "$CTL" set dx 12
-   "$CTL" set metalfx 0
+   "$CTL" set metalfx 1   # optional: enables DLSS-SR/DLAA via MetalFX on macOS 15+ (set 0 if dialogue GPU hang occurs)
    "$CTL" set retina 1
    ```
 4. **Never copy your Wine prefix or account caches**: Generate a fresh prefix on the target Mac (`setup`). If copying game files directly, strip account/session state first (`Saved/HeSDK/Data/HeSDK*` and `Saved/webcache_6613`).
@@ -209,6 +219,8 @@ Notes:
 - **Remotes**: `upstream` points to `SELCORE/silver-palace-launcher` and `origin` points to the fork repository.
 - **Expected conflict hotspots**: Upstream changes to `wine_env()`, `engine_apply()`, and `cmd_status()` in [silverctl.sh](silverctl.sh) as well as [app/Launcher.swift](app/Launcher.swift) `Runner` helpers and `importGPTK()`.
 - **Post-merge invariants to check**:
-  - `wine_env()` still uses subshell `export` + `exec` (so SIP does not strip `DYLD_INSERT_LIBRARIES`), gates invisible `record=full` HUD to `macos_major >= 26`, preserves `FEX_HIDEHYPERVISORBIT=1`, `FINEWINE_RAW_MOUSE="${FINEWINE_RAW_MOUSE:-1}"`, `FINEWINE_MOUSE_SCALE` passthrough, and `D3DMETAL_FRAMEWORK_PATH`, and keeps `$WINE_DIR/lib/external` first in `DYLD_FALLBACK_LIBRARY_PATH` when `runtime_arch == arm64`.
+  - `wine_env()` still uses subshell `export` + `exec` (so SIP does not strip `DYLD_INSERT_LIBRARIES`), gates invisible `record=full` HUD to `macos_major >= 26`, preserves `FINEWINE_TRUST_FINEWINE_NVNGX=1` when `metalfx_active` on `arm64`, `FEX_HIDEHYPERVISORBIT=1`, `FINEWINE_RAW_MOUSE="${FINEWINE_RAW_MOUSE:-1}"`, `FINEWINE_MOUSE_SCALE` passthrough, and `D3DMETAL_FRAMEWORK_PATH`, and keeps `$WINE_DIR/lib/external` first in `DYLD_FALLBACK_LIBRARY_PATH` when `runtime_arch == arm64`.
+  - `apply_settings()` writes the 3 `NGXPath` registry keys when `metalfx_active` on `arm64`.
+  - `d3dmetal_patch_macos15()` is invoked in `cmd_gptk_import()` and `engine_apply()`, and `d3dmetal_stale()` compares `D3DMetal.framework/Versions/A/D3DMetal`.
   - `cmd_gptk_import()` skips `libcrossarchitecture.*`, and `d3dmetal_pick()` allows version `4` on `arm64` macOS 15+ while rejecting `x86_64`-only version `3`.
   - `check-strings.py`, universal `file ...spvram.dylib`, `./build-app.sh`, and `./silverctl.sh diagnose` (`rosetta|ok|FEX`, `graphics|ok|D3DMetal 4.0b4`) all pass after rebuilding.

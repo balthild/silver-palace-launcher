@@ -246,7 +246,14 @@ wine_env() {
   # sp2부터는 꺼서, 꼭 적어 보내야 어느 판에서나 똑같이 움직여요. 다른 런타임은 이 값을 무시해요.
   if [ "$(setting tpshell)" = 1 ]; then extra+=(WINE_SILVER_TPSHELL=1); else extra+=(WINE_SILVER_TPSHELL=0); fi
   # MetalFX: D3DMetal일 때만 넘기고, 끄면 아무것도 넘기지 않아요
-  if metalfx_active; then extra+=(D3DM_ENABLE_METALFX=1); fi
+  if metalfx_active; then
+    extra+=(D3DM_ENABLE_METALFX=1)
+    if [ "$(runtime_arch)" = arm64 ]; then
+      # FineWine patch 0099 hides embedded Authenticode signatures on Wine builtin PEs unless opted in.
+      # NGX 3.10.6 verifies C:\windows\system32\nvngx.dll via CryptQueryObject + WinVerifyTrust before loading it.
+      extra+=(FINEWINE_TRUST_FINEWINE_NVNGX=1)
+    fi
+  fi
   if [ "$(runtime_arch)" = arm64 ]; then
     extra+=(FEX_HIDEHYPERVISORBIT=1 FINEWINE_RAW_MOUSE="${FINEWINE_RAW_MOUSE:-1}")
     if [ -n "${FINEWINE_MOUSE_SCALE:-}" ]; then
@@ -462,6 +469,12 @@ apply_settings() {
     reg_set 'HKCU\Software\Wine\X11 Driver' EmulateModeset Y
     dpi=$([ "$ret" = y ] && echo 192 || echo 96)
     reg_set_dword 'HKCU\Control Panel\Desktop' LogPixels "$dpi"
+    if metalfx_active; then
+      # NGX 3.10.6+ reads NGXPath instead of FullPath. D3DMetal only writes FullPath.
+      reg_set 'HKLM\Software\NVIDIA Corporation\Global\NGXCore' NGXPath 'C:\windows\system32'
+      reg_set 'HKLM\System\CurrentControlSet\Services\nvlddmkm\NGXCore' NGXPath 'C:\windows\system32'
+      reg_set 'HKLM\System\CurrentControlSet\Services\nvlddmkm\Parameters\NGXCore' NGXPath 'C:\windows\system32'
+    fi
   fi
   # 게임 안 한글 입력: 게임이 자기 창의 IME를 꺼 두면 맥 한글 입력기가 조합을 못 해서 자모가 풀려 나와요.
   # 런타임의 ImeFallback(아주르 런처 패치, 실버 와인에도 있어요)이 그 창의 키를 먼저 입력기에 보내 완성된 글자로 넘겨요.
@@ -506,6 +519,7 @@ cmd_gptk_import() { # [dmg | 볼륨 | 폴더]
   ver="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$fw/Versions/A/Resources/Info.plist" 2>/dev/null || echo '?')"
   out="$ENGINE_DIR/d3dmetal"; rm -rf "$out"; mkdir -p "$out/external"
   ditto "$fw" "$out/external/D3DMetal.framework"
+  d3dmetal_patch_macos15 "$out/external/D3DMetal.framework" || true
   cp "$lib/external/libd3dshared.dylib" "$out/external/"
   for d in x86_64-windows x86_64-unix aarch64-windows aarch64-unix; do
     [ -d "$lib/wine/$d" ] || continue
@@ -615,10 +629,55 @@ d3dmetal_hint() { # <버전>
 }
 engine_current() { cat "$WINE_DIR/.silver-engine" 2>/dev/null || echo none; }
 # 가져와 둔 D3DMetal(engines/)과 Wine에 넣은 것이 다른가요: 새 판을 다시 가져오면 엔진 이름은 같아도 파일을 다시 넣어야 해요
+# D3DMetal 4.0b4 gates DLSS-SR (ngx::taauRuntimeCheck) to macOS >= 26.0 (mov w0, #0x1a00),
+# even though macOS 15's MetalFX.framework provides all required Metal 3 MTLFXTemporalScaler APIs
+# and D3DMetal already guards macOS 26-only selectors behind runtime capability flags.
+# On macOS < 26 + arm64, lower that single check to macOS >= 15.0 (mov w0, #0x0f00) and ad-hoc re-sign.
+d3dmetal_patch_macos15() { # [D3DMetal.framework path]
+  local fw="${1:-$ENGINE_DIR/d3dmetal/external/D3DMetal.framework}" bin tmp rc
+  [ "$(macos_major)" -lt 26 ] && [ "$(runtime_arch)" = arm64 ] || return 0
+  bin="$fw/Versions/A/D3DMetal"
+  [ -f "$bin" ] || return 0
+  rc=0
+  /usr/bin/perl -e '
+    use strict; use warnings;
+    my ($in) = @ARGV;
+    open my $fh, "<:raw", $in or exit 2;
+    local $/; my $d = <$fh>; close $fh;
+    my $orig    = pack("H*", "ac52029420ffff34004083524dd5f79760a22839");
+    my $patched = pack("H*", "ac52029420ffff3400e081524dd5f79760a22839");
+    exit 10 if index($d, $patched) >= 0;
+    my $i = index($d, $orig);
+    exit 11 if $i < 0 || index($d, $orig, $i + 1) >= 0;
+    exit 0;
+  ' "$bin" || rc=$?
+  case "$rc" in
+    10) return 0 ;;
+    0) ;;
+    *) return 0 ;;
+  esac
+  [ -e "$fw.orig" ] || ditto "$fw" "$fw.orig"
+  tmp="$(mktemp "$fw/Versions/A/.D3DMetal.XXXXXX")" || return 1
+  /usr/bin/perl -e '
+    use strict; use warnings;
+    my ($in, $out) = @ARGV;
+    open my $fh, "<:raw", $in or exit 1;
+    local $/; my $d = <$fh>; close $fh;
+    my $orig    = pack("H*", "ac52029420ffff34004083524dd5f79760a22839");
+    my $patched = pack("H*", "ac52029420ffff3400e081524dd5f79760a22839");
+    my $n = ($d =~ s/\Q$orig\E/$patched/g);
+    exit 1 unless $n == 1;
+    open my $ofh, ">:raw", $out or exit 1;
+    print $ofh $d or exit 1;
+    close $ofh or exit 1;
+  ' "$bin" "$tmp" || { rm -f "$tmp"; return 1; }
+  chmod 755 "$tmp" && mv -f "$tmp" "$bin"
+  codesign --force --sign - "$fw" >/dev/null 2>&1 || return 1
+}
 d3dmetal_stale() {
   local a="$ENGINE_DIR/d3dmetal/external" b="$WINE_DIR/lib/external" f
   engine_d3dmetal_ready && [ -s "$ENGINE_DIR/d3dmetal/VERSION" ] || return 1   # 가져오다 만 것(VERSION을 맨 끝에 써요)은 넣지 않아요
-  for f in D3DMetal.framework/Versions/A/Resources/Info.plist libd3dshared.dylib; do cmp -s "$a/$f" "$b/$f" || return 0; done
+  for f in D3DMetal.framework/Versions/A/Resources/Info.plist D3DMetal.framework/Versions/A/D3DMetal libd3dshared.dylib; do cmp -s "$a/$f" "$b/$f" || return 0; done
   return 1
 }
 gfx_files() { # <wine lib/wine 폴더> 안의 바꿀 파일 목록 (상대 경로)
@@ -653,6 +712,9 @@ engine_apply() { # <d3dmetal|dxmt> [force]  force: 같은 엔진이어도 파일
   local want="$1" cur lw="$WINE_DIR/lib/wine" bk="$GFX_BK" a f n
   cur="$(engine_current)"
   a="$(runtime_wine_arch)"
+  if [ "$want" = d3dmetal ] && engine_d3dmetal_ready && ! launcher_up && ! game_up; then
+    d3dmetal_patch_macos15 "$ENGINE_DIR/d3dmetal/external/D3DMetal.framework" || true
+  fi
   # 새로 가져온 D3DMetal은 공식 실행기와 게임이 꺼져 있을 때만 넣어요 (떠 있는 Wine이 쓰는 파일을 바꾸지 않게)
   if [ "$cur" = "$want" ] && [ "${2:-}" != force ] && ! { [ "$want" = d3dmetal ] && d3dmetal_stale && ! launcher_up && ! game_up; }; then
     # 예전 판이 d3d9까지 지운 D3DMetal 설치를 여기서 고쳐요 (게임 시작·실행기 열기 때마다 지나가요)
