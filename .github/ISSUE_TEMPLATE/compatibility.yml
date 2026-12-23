@@ -1,24 +1,24 @@
 name: Mac compatibility report / 내 맥 결과 공유
-description: The game runs on your Mac. Share how well, so the README's Mac compatibility table fills with real results. 게임이 내 맥에서 돌아가면, 얼마나 잘 돌아가는지 알려 주세요.
+description: the game runs on your mac? tell us how well so the readme's compatibility table gets real results. 게임이 돌아가면 얼마나 잘 되는지 알려 주세요
 title: "[It works] Mac compatibility report"
 labels: ["compatibility"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for sharing. The easiest way is the launcher's **Report a Problem** with **It works: share my Mac's results** chosen:
-        it fills in your Mac, macOS, graphics settings and, for your last game, memory and CPU per minute.
-        For FPS, turn on **Settings > Graphics > Metal HUD** before you play and keep the game in front.
-        Results go into the [Mac compatibility table](https://github.com/SELCORE/silver-palace-launcher#mac-compatibility-reports-so-far).
-        **Write in any language you like.**
+        thanks for sharing! easiest is the launcher's **Report a Problem** with **It works: share my Mac's results** picked.
+        it fills in your mac, macOS, graphics settings and memory + cpu per minute from your last game.
+        for fps, turn on **Settings > Graphics > Metal HUD** before you play and keep the game in front.
+        results end up in the [mac compatibility table](https://github.com/SELCORE/silver-palace-launcher#mac-compatibility-reports-so-far).
+        **any language is fine.**
 
-        공유해 주셔서 고마워요. 런처의 **문제 보고**에서 **잘 돼요: 내 맥 결과 공유**를 고르면 맥 모델, macOS, 그래픽 설정,
-        마지막 판의 분마다 메모리와 CPU가 채워져요. FPS도 넣으려면 게임하기 전에 **설정 > 그래픽 > Metal HUD**를 켜고 게임을 맨 앞에 두세요.
-        **한국어로 써도 돼요.**
+        고마워요. 런처 **문제 보고**에서 **잘 돼요: 내 맥 결과 공유**를 고르면 맥 모델, macOS, 그래픽 설정,
+        마지막 판의 분당 메모리랑 CPU가 채워져요. FPS도 넣으려면 게임 전에 **설정 > 그래픽 > Metal HUD** 켜고 게임을 맨 앞에 두세요.
+        **한국어로 써도 됨.**
   - type: dropdown
     id: result
     attributes:
-      label: How does it run? / 어떻게 돌아가나요?
+      label: how does it run? / 어떻게 돌아가요?
       options:
         - Plays well
         - Plays, with problems (write them below)
@@ -28,25 +28,25 @@ body:
   - type: textarea
     id: what-happened
     attributes:
-      label: How far did you play, and how did it run? / 어디까지 얼마나 해 봤고, 어땠나요?
-      description: Where you played (title, field, combat, cities) and for how long, and how smooth it felt. / 어디서(타이틀, 필드, 전투, 도시) 얼마나 했고, 얼마나 부드러웠는지 써 주세요.
+      label: how far did you play and how was it? / 어디까지 얼마나 해 봤고 어땠어요?
+      description: where (title, field, combat, cities), how long, how smooth it felt / 어디서(타이틀, 필드, 전투, 도시) 얼마나 했고 얼마나 부드러웠는지
       placeholder: 30 min in the field and a few fights, 60 FPS with short drops in combat
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
-      label: Anything that did not work? / 안 되는 건 있었나요?
-      description: Leave empty if none. / 없으면 비워 두세요.
+      label: anything not working? / 안 되는 거 있었어요?
+      description: leave empty if nothing / 없으면 비워 둬요
   - type: input
     id: when
     attributes:
-      label: When did you play? / 언제 해 봤나요?
+      label: when did you play? / 언제 해 봤어요?
       placeholder: 2026-12-15 21:00 KST
   - type: textarea
     id: report
     attributes:
-      label: Launcher report / 런처 보고서
+      label: launcher report / 런처 보고서
       description: |
-        Filled in by the launcher. If it says the report was shortened, or you open this page yourself, drag the report file from the launcher's log folder into this box.
-        런처가 채워 줘요. 보고서가 잘렸다고 나오거나 이 페이지를 직접 열었다면, 런처 로그 폴더의 보고서 파일을 이 칸에 끌어다 놓아 주세요.
+        the launcher fills this. if it says the report got shortened, or you opened this page yourself, drag the report file from the launcher's log folder in here.
+        런처가 채워 줘요. 보고서가 잘렸다고 나오거나 이 페이지를 직접 열었으면 런처 로그 폴더의 보고서 파일을 여기 끌어다 놓아 주세요.

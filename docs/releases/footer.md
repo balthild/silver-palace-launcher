@@ -1,6 +1,6 @@
-Unofficial Mac launcher for Silver Palace (Apple Silicon, macOS 14 or later). Not affiliated with Elementa Games, Apple or CodeWeavers.
+unofficial mac launcher for silver palace (apple silicon, macOS 14+). not affiliated with elementa games, apple or codeweavers.
 
-**Install:** open `SilverPalaceLauncher.dmg` and drag **Silver Palace Launcher** into **Applications**.
-The app is not notarized, so the first launch is blocked: open **System Settings > Privacy & Security** and click **Open Anyway** once.
+**install:** open `SilverPalaceLauncher.dmg` and drag **Silver Palace Launcher** into **Applications**.
+it's not notarized so macOS blocks the first launch. go to **System Settings > Privacy & Security** and click **Open Anyway** once.
 
-**Update:** the launcher checks this page on start and offers the new version (it downloads `SilverPalaceLauncher.zip`, checks its SHA-256 and code signature, then restarts).
+**update:** the launcher checks this page by itself, downloads `SilverPalaceLauncher.zip`, checks the SHA-256 and code signature, and swaps itself when its window is closed or you quit it.

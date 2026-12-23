@@ -1,12 +1,15 @@
 import SwiftUI
 
 /// 처음 실행할 때 언어를 고른 다음 한 번 물어요: 추천 설정으로 바로 시작(빠른 설정)할지, 중요한 설정을 직접 고를지(커스텀 설정).
+/// 커스텀 설정은 처음 고를 만한 것(그래픽, 게임할 때, 입력)만 펼쳐 두고, 나머지는 접힌 '고급' 칸에 둬요.
+/// 계정 정지 위험이 있는 실험 기능(tpshell 등)은 여기에 넣지 않아요: 설정 > 실험에서만 켜요.
 /// 언어를 처음 고를 때 needSetupMode를 켜 두고(FirstRunLanguage), 여기서 답하면 꺼요. 이미 쓰던 사람에게는 묻지 않아요.
 struct SetupModePicker: View {
     @ObservedObject var r: Runner
     let done: () -> Void
     @State private var custom = false
     @State private var pickCustom = false
+    @State private var showAdvanced = false   // 커스텀 설정의 고급 칸은 접힌 채로 시작해요
     @AppStorage("autoUpdateInstall") private var autoUpdateInstall = true   // Runner.autoInstallKey
     @AppStorage("menuBarIcon") private var menuBarIcon = true
     // 아래 값과 기본값은 설정 창(SettingsPanel)과 같아요
@@ -46,8 +49,11 @@ struct SetupModePicker: View {
     var choicePage: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("시작하기").font(.system(size: 15, weight: .bold)).padding(.bottom, 8)
-            choice("빠른 설정", "권장값 그대로", on: !pickCustom) { pickCustom = false }
-            choice("커스텀 설정", "직접 고르기", on: pickCustom) { pickCustom = true }
+            choice("빠른 설정 (추천)", "권장값으로 바로 시작", on: !pickCustom) { pickCustom = false }
+            choice("커스텀 설정", "그래픽·입력 직접 고르기", on: pickCustom) { pickCustom = true }
+            Text("어떤 걸 골라도 나중에 설정에서 바꿀 수 있어요.")
+                .font(.system(size: 12)).foregroundStyle(.white.opacity(0.55))
+                .padding(.top, 8).padding(.horizontal, 10)
             HStack { Spacer(); flatButton("계속") { if pickCustom { custom = true } else { done() } } }
             .padding(.top, 14)
         }
@@ -86,7 +92,12 @@ struct SetupModePicker: View {
             Text("커스텀 설정").font(.system(size: 15, weight: .bold))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 20).padding(.top, 16)
+            Text("처음 하는 사람은 위쪽만 보면 돼요. 나머지는 문제가 있을 때만 바꿔요.")
+                .font(.system(size: 12)).foregroundStyle(.white.opacity(0.6))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20).padding(.top, 4)
             Form {
+                // 기본: 처음 고를 만한 것만
                 Section("그래픽") {
                     // Wine이 아직 없으면 설정 값만 바꿔요 (`silverctl engine`은 Wine이 있어야 해요). 준비할 때 이 값을 써요.
                     // DXMT는 DX11만 돼요: DXMT를 고를 때 DX12였으면 DX11로 맞춰요
@@ -114,50 +125,46 @@ struct SetupModePicker: View {
                     Text("게임을 한 번 켠 뒤 그다음 게임시작부터 적용돼요.")
                         .font(.caption).foregroundStyle(.secondary)
                     Toggle("Retina 해상도 (선명하지만 더 무거워요)", isOn: r.toggle("retina"))
-                    Toggle("Metal HUD (FPS와 GPU 시간 표시)", isOn: r.toggle("metal_hud"))
-                    Toggle("배터리일 때는 ‘조용히’로 켜기", isOn: r.toggle("power_preset"))
-                    Toggle("게임하는 동안 macOS 게임 모드 켜기", isOn: r.toggle("game_mode_force"))
-                        .disabled(r.settings["game_mode_tool"] != "1")
                 }
-                Section("실행 환경") {
-                    // Wine이 이미 깔려 있으면 그 자리에서 바꿔 끼우고, 아직이면 설정만 바꿔서 처음 준비할 때 그 판을 받아요
-                    Picker("Wine 종류", selection: Binding(get: { r.status["runtime_flavor"] ?? r.settings["runtime_flavor"] ?? "standard" },
-                                                      set: { v in
-                    if r.wineReady { r.setRuntimeFlavor(v) } else { r.status["runtime_flavor"] = v; r.binding("runtime_flavor", quiet: true).wrappedValue = v }
-                })) {
-                        Text("기본").tag("standard"); Text("저사양").tag("lite")
-                    }
-                    Toggle(isOn: r.toggle("tpshell")) {
-                        Text("tpshell 호환 처리 (실버 와인)")
-                        Text("켜면 계정이 정지될 수 있어요")
-                    }
-                }
-                Section("런처") {
+                Section("게임할 때") {
                     Picker("게임이 끝나면", selection: $afterGame) {
                         Text("런처 다시 띄우기").tag("restore"); Text("런처 끄기").tag("quit"); Text("그대로 두기").tag("none")
                     }
                     Toggle("런처를 열면 바로 게임시작", isOn: $autoPlay)
+                }
+                Section("입력") {
+                    Toggle("게임 안 글자 입력 보정 (한글·일본어·중국어)", isOn: r.toggle("game_hangul"))
+                    Toggle("왼쪽 Command 키를 Ctrl로 쓰기", isOn: r.toggle("left_cmd_ctrl"))
+                    Picker("버튼 그림", selection: r.binding("pad_icons", quiet: true)) {
+                        Text("게임 기본").tag("game"); Text(verbatim: "PlayStation").tag("ps"); Text(verbatim: "Xbox").tag("xbox")
+                    }
+                }
+                // 고급: 접어 둬요. 권장값 그대로 두면 되는 것, 문제가 있을 때만 바꾸는 것
+                Section(isExpanded: $showAdvanced) {
+                    Picker("Wine 종류", selection: Binding(get: { r.status["runtime_flavor"] ?? r.settings["runtime_flavor"] ?? "standard" },
+                                                      set: { v in
+                        // Wine이 이미 깔려 있으면 그 자리에서 바꿔 끼우고, 아직이면 설정만 바꿔서 처음 준비할 때 그 판을 받아요
+                        if r.wineReady { r.setRuntimeFlavor(v) } else { r.status["runtime_flavor"] = v; r.binding("runtime_flavor", quiet: true).wrappedValue = v }
+                    })) {
+                        Text("기본").tag("standard"); Text("저사양").tag("lite")
+                    }
+                    Toggle("Metal HUD (FPS와 GPU 시간 표시)", isOn: r.toggle("metal_hud"))
+                    Toggle("배터리일 때는 ‘조용히’로 켜기", isOn: r.toggle("power_preset"))
+                    Toggle("게임하는 동안 macOS 게임 모드 켜기", isOn: r.toggle("game_mode_force"))
+                        .disabled(r.settings["game_mode_tool"] != "1")
                     Toggle("게임 창이 뜨면 공식 실행기 끄기", isOn: r.toggle("launcher_close"))
                     Toggle("런처를 열면 공식 실행기 미리 켜 두기", isOn: r.toggle("launcher_warm"))
                     Toggle("게임 패치 자동 확인", isOn: $autoPatchCheck)
                     Toggle("게임시작이 안 되면 다시 시도", isOn: $autoPlayRetry)
                         .onChange(of: autoPlayRetry) { _, on in if !on { r.cancelPlayRetry() } }
-                    Toggle("새 버전 자동 확인", isOn: $autoUpdateCheck)
-                    Toggle("새 버전을 알아서 설치", isOn: $autoUpdateInstall).disabled(!autoUpdateCheck)
+                    // 설정 > 일반과 같이 두 값을 스위치 하나로 (켜면 둘 다 켜고, 끄면 둘 다 꺼요)
+                    Toggle("런처 자동 업데이트", isOn: Binding(get: { autoUpdateCheck }, set: { autoUpdateCheck = $0; autoUpdateInstall = $0 }))
                     Toggle("메뉴 막대에 아이콘 보이기", isOn: $menuBarIcon)
                     Toggle("단축키 쓰기", isOn: $hotkeys)
                         .onChange(of: hotkeys) { _, _ in HotKeys.shared.apply() }
-                }
-                Section("입력") {
-                    Toggle("왼쪽 Command 키를 Ctrl로 쓰기", isOn: r.toggle("left_cmd_ctrl"))
-                    Toggle("게임 안 글자 입력 보정 (한글·일본어·중국어)", isOn: r.toggle("game_hangul"))
-                    Picker("버튼 그림", selection: r.binding("pad_icons", quiet: true)) {
-                        Text("게임 기본").tag("game"); Text(verbatim: "PlayStation").tag("ps"); Text(verbatim: "Xbox").tag("xbox")
-                    }
-                }
-                Section("고급") {
                     Toggle("멈춘 게임 자동 종료", isOn: r.toggle("auto_quit"))
-                    Toggle("메모리 감시 (게임 창이 뜨기 전)", isOn: r.toggle("mem_guard"))
+                } header: {
+                    Text("고급 · 문제 해결용 (그대로 둬도 돼요)")
                 }
             }
             .formStyle(.grouped).toggleStyle(.switch).controlSize(.small)

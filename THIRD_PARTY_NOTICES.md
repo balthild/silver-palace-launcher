@@ -3,8 +3,17 @@
 Silver Palace Launcher's own code (the app in `app/`, `silverctl.sh`, the build and release scripts, the app icon and
 the translations) is released under the MIT License in [LICENSE](LICENSE).
 
-The launcher app itself bundles no third-party code. It downloads one more part when you set it up, the Silver Wine
-runtime, which is built from the open-source projects below and keeps their licenses.
+The launcher app bundles one piece of third-party code, listed below. It downloads one more part when you set it up,
+the Silver Wine runtime, which is built from the open-source projects below and keeps their licenses.
+
+## FSR frame generation bridge (`app/fsrmfx`, in the app as `Resources/fsrmfx`)
+
+| Component | What it is | License | Source |
+| --- | --- | --- | --- |
+| AMD FidelityFX SDK 2.3.0 (API headers and the DX12 frame interpolation swapchain) | Presents the generated frames, unchanged except for a few build fixes marked `[silver]` | MIT, [app/fsrmfx/amd/LICENSE.md](app/fsrmfx/amd/LICENSE.md) | [GPUOpen-LibrariesAndSDKs/FidelityFX-SDK v2.3.0](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) |
+| The bridge's own code (`app/fsrmfx/src`) | Hands FSR's frame generation inputs to D3DMetal's MetalFX frame interpolation | MIT (this repository) | [app/fsrmfx](app/fsrmfx) |
+
+No NVIDIA SDK headers are used; the few NGX calls are declared in `app/fsrmfx/src/ngx.h`.
 
 ## Silver Wine runtime (`wine-spN` and `wine-spN-lite` releases)
 

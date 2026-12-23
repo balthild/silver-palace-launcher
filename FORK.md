@@ -158,9 +158,9 @@ Upstream's `tpshell` toggle sets `WINE_SILVER_TPSHELL=1|0` for a `dlls/kernel32/
 
 ### 5.4 `record=full` Forces a Visible Metal HUD on macOS 15
 
-Starting in upstream `v0.3.35` / `v0.4.0`, `silverctl.sh` defaults `record` to `full` so `perf_sample` can compute average FPS for the main card. Because Apple only logs `metal-HUD:` lines when the HUD is active, `wine_env()` enables `MTL_HUD_ENABLED=1` alongside `MTL_HUD_OPACITY=0` and `MTL_HUD_DISABLE_MENU_BAR=1` even when `metal_hud=0`.
+Starting in upstream `v0.3.35` / `v0.4.0`, `silverctl.sh` enabled `MTL_HUD_ENABLED=1` alongside `MTL_HUD_OPACITY=0` and `MTL_HUD_DISABLE_MENU_BAR=1` even when `metal_hud=0` so `perf_sample` could compute average FPS for the main card (upstream `v0.4.3` removed the `record` setting and made this `else` branch unconditional).
 
-Inspection of macOS 15.7.7's `dyld_shared_cache_arm64e` shows that macOS 15's Metal HUD (`Overlay.mm`) does not recognize `MTL_HUD_DISABLE_MENU_BAR` and keeps the overlay visible (`MTL_HUD_OPACITY` defaults to `0.703` and `0` does not hide the window as it does on macOS 26/27). Accordingly, `wine_env()` in this fork gates the invisible `record=full` HUD branch behind `[ "$(macos_major)" -ge 26 ]` so `metal_hud=0` stays hidden on macOS 15 without disabling `record`.
+Inspection of macOS 15.7.7's `dyld_shared_cache_arm64e` shows that macOS 15's Metal HUD (`Overlay.mm`) does not recognize `MTL_HUD_DISABLE_MENU_BAR` and keeps the overlay visible (`MTL_HUD_OPACITY` defaults to `0.703` and `0` does not hide the window as it does on macOS 26/27). Accordingly, `wine_env()` in this fork gates the invisible HUD `else` branch behind `[ "$(macos_major)" -ge 26 ]` so `metal_hud=0` stays hidden on macOS 15.
 
 ### 5.5 Game Location, Updates, and File Dialogs
 
@@ -187,7 +187,7 @@ Requirements and pitfalls:
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 export PATH="/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/opt/homebrew/sbin"
 python3 -B app/Localization/check-strings.py
-VERSION=0.4.1 ./build-app.sh
+VERSION=0.4.7 ./build-app.sh
 ```
 
 Notes:
@@ -221,7 +221,10 @@ Notes:
 - **Remotes**: `upstream` points to `SELCORE/silver-palace-launcher` and `origin` points to the fork repository.
 - **Expected conflict hotspots**: Upstream changes to `wine_env()`, `engine_apply()`, and `cmd_status()` in [silverctl.sh](silverctl.sh) as well as [app/Launcher.swift](app/Launcher.swift) `Runner` helpers and `importGPTK()`.
 - **Post-merge invariants to check**:
-  - `wine_env()` still uses subshell `export` + `exec` (so SIP does not strip `DYLD_INSERT_LIBRARIES`), gates invisible `record=full` HUD to `macos_major >= 26`, preserves `FINEWINE_TRUST_FINEWINE_NVNGX=1` when `metalfx_active` on `arm64`, `MPSGRAPH_FORCE_DEVICE_PLACEMENT="${MPSGRAPH_FORCE_DEVICE_PLACEMENT:-1}"` and `SILVER_METALFX_PROXY=1` (colon-joined with `spvram.dylib` in `DYLD_INSERT_LIBRARIES`) when `metalfx_active` on `arm64` macOS `< 26`, `FEX_HIDEHYPERVISORBIT=1`, `FINEWINE_RAW_MOUSE="${FINEWINE_RAW_MOUSE:-1}"`, `FINEWINE_MOUSE_SCALE` passthrough, and `D3DMETAL_FRAMEWORK_PATH`, and keeps `$WINE_DIR/lib/external` first in `DYLD_FALLBACK_LIBRARY_PATH` when `runtime_arch == arm64`.
+  - `runtime_arm64()` strictly matches upstream's non-custom `runtime_flavor=arm64` mach9 experimental runtime (`[ "$(runtime_kv arch)" = arm64 ] && [ "$(setting runtime_flavor)" = arm64 ] && ! runtime_custom`), while `runtime_arch()` reports actual binary architecture (`arm64` vs `x86_64`). `prefix_wow()` checks `runtime_arch == arm64` so custom FineWine ARM64 builds keep D3DMetal 4.0b4, avoid `USER=crossover` overriding the existing user profile, and still get `xtajit.dll` WOW64 mapping.
+  - `LAUNCHER_PAT` and `LAUNCHER_EXE_PAT` both cover `SilverPalaceLauncherGlobal` and `SilverPalaceLauncherCN`.
+  - `fsr_metalfx_dir()` stays gated to `macos_major >= 26` because `MTLFXFrameInterpolator` does not exist on macOS 15.
+  - `wine_env()` still uses subshell `export` + `exec` (so SIP does not strip `DYLD_INSERT_LIBRARIES`), gates invisible HUD logging to `macos_major >= 26`, preserves `FINEWINE_TRUST_FINEWINE_NVNGX=1` when `metalfx_active` on `arm64`, `MPSGRAPH_FORCE_DEVICE_PLACEMENT="${MPSGRAPH_FORCE_DEVICE_PLACEMENT:-1}"` and `SILVER_METALFX_PROXY=1` (colon-joined with `spvram.dylib` in `DYLD_INSERT_LIBRARIES`) when `metalfx_active` on `arm64` macOS `< 26`, `FEX_HIDEHYPERVISORBIT=1`, `FINEWINE_RAW_MOUSE="${FINEWINE_RAW_MOUSE:-1}"`, `FINEWINE_MOUSE_SCALE` passthrough, and `D3DMETAL_FRAMEWORK_PATH`, and keeps `$WINE_DIR/lib/external` first in `DYLD_FALLBACK_LIBRARY_PATH` when `runtime_arch == arm64`.
   - `apply_settings()` writes the 3 `NGXPath` registry keys when `metalfx_active` on `arm64`.
   - `d3dmetal_patch_macos15()` is invoked in `cmd_gptk_import()` and `engine_apply()`, and `d3dmetal_stale()` compares `D3DMetal.framework/Versions/A/D3DMetal`.
   - `cmd_gptk_import()` skips `libcrossarchitecture.*`, and `d3dmetal_pick()` allows version `4` on `arm64` macOS 15+ while rejecting `x86_64`-only version `3`.

@@ -300,6 +300,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = self
         MainActor.assumeIsolated { Runner.shared.start() }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { Runner.shared.noteWillPowerOff() }
+        }
+    }
+    /// A launcher update downloaded in the background is swapped in after the app is gone (not at logout/shutdown).
+    func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated { Runner.shared.installOnQuit() }
     }
     /// Shows our notification (server open) even while the launcher is the app in front
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
@@ -393,21 +400,21 @@ struct ReportSheet: View {
                  a: "게임 로그인은 기본 브라우저에서 열려요. 기본 브라우저가 사파리면 실패해서, 크롬 같은 다른 브라우저를 기본으로 바꾸니 됐어요.",
                  action: ("기본 브라우저 설정 열기", { BrowserNotice.openSettings() })),
          FAQItem(q: "게임 안 로그인 창이 까맣게 나와요",
-                 a: "DX11에서 생겨요. 설정 > 게임 > DirectX를 자동이나 DX12로 바꿔 주세요."),
+                 a: "DX11에서 생겨요. 설정 > 그래픽 > DirectX를 자동이나 DX12로 바꿔 주세요."),
          FAQItem(q: "게임 화면이 하얗게 뜬 것처럼 뿌옇게 보여요",
                  a: "게임의 HDR 출력이 켜져 있으면 생길 수 있어요. 0.3.31부터는 게임시작 때 런처가 HDR을 저절로 꺼요. 게임을 껐다가 런처에서 다시 켜 주세요. 그래도 뿌옇다면 설정 > 그래픽에서 엔진을 D3DMetal로 바꿔 보세요."),
          FAQItem(q: "4K 모니터에서 게임이 8K로 그려져요",
                  a: "설정 > 그래픽에서 ‘Retina 해상도’를 꺼 주세요. 0.3.21부터는 macOS 화면 배율이 1배면 저절로 꺼져요."),
          FAQItem(q: "컨트롤러를 못 알아보거나 버튼 안내가 패드와 키보드로 계속 바뀌어요",
-                 a: "설정 > Wine에서 런타임이 sp11 이상인지 확인하고 컨트롤러를 다시 연결해 주세요. 그래도 그러면 문제 보고를 보내 주세요."),
+                 a: "설정 > 고급 > Wine에서 런타임이 sp11 이상인지 확인하고 컨트롤러를 다시 연결해 주세요. 그래도 그러면 문제 보고를 보내 주세요."),
          FAQItem(q: "듀얼센스인데 Xbox 버튼(Y A X)이 보여요",
-                 a: "설정 > 고급 > 컨트롤러 > 버튼 그림에서 PlayStation을 골라 주세요. 게임이 꺼져 있을 때 바뀌어요."),
+                 a: "설정 > 게임 > 컨트롤러 > 버튼 그림에서 PlayStation을 골라 주세요. 게임이 꺼져 있을 때 바뀌어요."),
          FAQItem(q: "채팅에서 한글이 스페이스를 눌러야 보여요",
                  a: "아직 고치는 중이에요. 엔터를 누르기 전에 스페이스를 한 번 누르면 마지막 글자까지 들어가요."),
          FAQItem(q: "MetalFX(DLSS)를 켜고 하다가 대화 장면에서 게임이 멈추고 꺼져요",
                  a: "4K 아주 높음 같은 무거운 설정에서 GPU 시간 초과로 보고됐어요. 설정 > 그래픽에서 MetalFX를 끄고, 게임 안 안티에일리어싱을 TSR이나 FSR로 바꾸고, 볼류메트릭 안개와 조명 품질을 중간으로 낮춰 주세요."),
          FAQItem(q: "메모리가 16GB보다 적은데 끊기거나 꺼져요",
-                 a: "게임은 16GB 이상을 권장해요. 게임할 때는 다른 앱을 닫고, 설정 > Wine에서 저사양을 골라 보세요.")]
+                 a: "게임은 16GB 이상을 권장해요. 게임할 때는 다른 앱을 닫고, 설정 > 고급 > Wine에서 저사양을 골라 보세요.")]
     }
 
     static let issueBase = "https://github.com/SELCORE/silver-palace-launcher/issues/new"
@@ -763,6 +770,9 @@ struct CleanItem: Identifiable, Equatable {
 
 struct StorageSections: View {
     @ObservedObject var r: Runner
+    /// storage: 데이터 폴더와 정리 (게임 칸), upkeep: 로그 자동 삭제와 제거 (고급 칸)
+    enum Part { case storage, upkeep }
+    var part: Part
     @State private var selected: Set<String> = []
     @State private var askUninstall = false
     @State private var moveTarget: String?
@@ -770,6 +780,10 @@ struct StorageSections: View {
     var moved: Bool { r.homeInfo["home_moved"] == "1" }
 
     var body: some View {
+        if part == .storage { storage } else { upkeep }
+    }
+
+    @ViewBuilder var storage: some View {
         Section {
             LabeledContent("위치") {
                 Text(verbatim: r.homeInfo["home_real"] ?? r.status["home"] ?? "")
@@ -828,7 +842,9 @@ struct StorageSections: View {
             Text("게임과 설정은 지우지 않아요. 게임과 공식 실행기가 꺼져 있을 때만 지울 수 있어요.")
                 .font(.caption).foregroundStyle(.secondary)
         }
+    }
 
+    @ViewBuilder var upkeep: some View {
         Section {
             Picker("보관 기간", selection: r.binding("log_keep_days", quiet: true) { r.loadCleanItems() }) {
                 Text("끄기").tag("0"); Text("1일").tag("1"); Text("3일").tag("3"); Text("5일").tag("5"); Text("2주").tag("14")

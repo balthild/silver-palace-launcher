@@ -1,21 +1,21 @@
 name: Problem report / 문제 보고
-description: Something in the launcher or the game does not work. 런처나 게임이 잘 안 될 때 써 주세요. The launcher's Report a Problem button fills this in for you.
+description: something in the launcher or the game doesn't work. 런처나 게임이 안 될 때. the launcher's Report a Problem button fills this in for you
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for the report. The easiest way is the launcher's **Report a Problem** (menu bar icon or the freeze notice):
-        it fills in this form with diagnostic info, with email addresses, user name, home folder path and launch tokens hidden.
-        **Write in any language you like.**
+        thanks! easiest is the launcher's **Report a Problem** (menu bar icon or the freeze notice), it fills this in with
+        diagnostic info and hides email addresses, user name, home folder path and launch tokens.
+        **any language is fine.**
 
-        보고해 주셔서 고마워요. 런처의 **문제 보고**(메뉴 막대 아이콘이나 멈춤 알림)를 쓰면 이 양식이 진단 정보와 함께 채워지고,
-        이메일, 사용자 이름, 홈 폴더 경로, 실행 토큰은 가려져요. **한국어로 써도 돼요.**
+        고마워요. 런처 **문제 보고**(메뉴 막대 아이콘이나 멈춤 알림)로 열면 진단 정보까지 알아서 채워지고
+        이메일, 사용자 이름, 홈 폴더 경로, 실행 토큰은 가려져요. **한국어로 써도 됨.**
   # 선택지 값은 앱(app/Features.swift ReportSheet.areas)이 주소에 넣는 값과 같아야 해서 영어 그대로 둬요
   - type: dropdown
     id: area
     attributes:
-      label: What kind of problem is it? / 어떤 문제인가요?
+      label: what kind of problem? / 어떤 문제?
       options:
         - The game won't start
         - The game freezes or quits
@@ -28,15 +28,15 @@ body:
   - type: textarea
     id: what-happened
     attributes:
-      label: What happened? / 무슨 일이 있었나요?
-      description: What you did, what you expected, and what you saw instead. / 무엇을 했고, 어떻게 될 줄 알았는데, 실제로는 어땠는지 써 주세요.
+      label: what happened? / 무슨 일?
+      description: what you did, what you expected, what you got instead. / 뭘 했고, 어떻게 될 줄 알았는데, 실제론 어땠는지
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
-      label: Steps to reproduce / 다시 생기게 하는 법
-      description: How can it be made to happen again? Leave empty if you don't know. / 모르면 비워 두세요.
+      label: how to make it happen again / 다시 생기게 하는 법
+      description: leave empty if you don't know / 모르면 비워 둬요
       placeholder: |
         1. Open the launcher / 런처를 열어요
         2. Press Play / 게임시작을 눌러요
@@ -44,12 +44,12 @@ body:
   - type: input
     id: when
     attributes:
-      label: When did it happen? / 언제 생겼나요?
+      label: when? / 언제?
       placeholder: 2026-12-14 12:05 KST
   - type: textarea
     id: report
     attributes:
-      label: Launcher report / 런처 보고서
+      label: launcher report / 런처 보고서
       description: |
-        Filled in by Report a Problem (Environment, State and recent logs). If it says the report was shortened, or you open this page yourself, drag the report file from the launcher's log folder into this box.
-        문제 보고가 채워 줘요. 보고서가 잘렸다고 나오거나 이 페이지를 직접 열었다면, 런처 로그 폴더의 보고서 파일을 이 칸에 끌어다 놓아 주세요.
+        report a problem fills this (environment, state, recent logs). if it says the report got shortened, or you opened this page yourself, drag the report file from the launcher's log folder in here.
+        문제 보고가 채워 줘요. 보고서가 잘렸다고 나오거나 이 페이지를 직접 열었으면 런처 로그 폴더의 보고서 파일을 여기 끌어다 놓아 주세요.

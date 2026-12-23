@@ -1,103 +1,201 @@
-# Lanzador de Silver Palace para Mac: preguntas frecuentes
+# Silver Palace Launcher para Mac: preguntas frecuentes
 
 [English](FAQ.en.md) · [한국어](FAQ.ko.md) · [日本語](FAQ.ja.md) · [简体中文](FAQ.zh-Hans.md) · [繁體中文](FAQ.zh-Hant.md) · [ไทย](FAQ.th.md) · [Français](FAQ.fr.md) · [Deutsch](FAQ.de.md) · **Español** · [Русский](FAQ.ru.md) · [Português (Brasil)](FAQ.pt-BR.md) · [Bahasa Indonesia](FAQ.id.md)
 
-Problemas frecuentes y cómo solucionarlos. Si nada de esto te ayuda, envía un informe desde el lanzador o pregunta en [Discord](https://discord.gg/y9mxJv2ctT).
+Problemas comunes, qué hacer y qué ajuste usar. Los ajustes tienen cinco pestañas: **General**, **Gráficos** y **Juego** para el día a día, **Avanzado** y **Experimental** para solucionar problemas. Si nada de esto ayuda, envía un informe desde el launcher o pregunta en [Discord](https://discord.gg/y9mxJv2ctT).
 
 ## Instalación y descarga
 
-### 1. macOS bloquea la app la primera vez que la abres
+### 1. macOS no deja abrir la app la primera vez
 
-Ábrelo desde Aplicaciones. La app no está notarizada, así que macOS bloquea la primera apertura: ve a **Ajustes del Sistema > Privacidad y seguridad** y haz clic una vez en **Abrir igualmente**.
+Ábrela desde Aplicaciones. La app no está notarizada, así que macOS bloquea el primer inicio: ve a **Ajustes del Sistema > Privacidad y seguridad** y pulsa **Abrir igualmente** una vez.
 
-### 2. La descarga se queda en «Comprobando el instalador oficial», o dice que no pudo conectar con la dirección del instalador oficial
+### 2. La descarga se queda en «Comprobando el instalador oficial»
 
-Desde algunas redes el servidor oficial no responde. Desde la 0.3.34 el lanzador espera como mucho 45 segundos por intento y luego descarga el instalador directamente de la red de descarga oficial (CDN), así que primero actualiza el lanzador. Si sigue fallando, descarga tú mismo el instalador para PC desde el sitio web oficial y elígelo con **Configuración > Juego > Juego instalado > Instalar desde el instalador…**.
+En algunas redes el servidor oficial no responde. El launcher espera como mucho 45 segundos por intento y luego baja el instalador directo del CDN oficial, así que primero actualiza el launcher. ¿Sigue igual? Descarga tú el instalador de PC desde la web oficial y elígelo con **Juego > Instalar desde el instalador…**.
 
-### 3. Aparece «La descarga se detuvo» mientras el lanzador oficial muestra «Instalando» (por ejemplo, parado en 44,1 GB)
+### 3. Primera instalación: ¿qué pasa cuando se abre el launcher oficial?
 
-La descarga ya terminó y el lanzador oficial está comprobando y descomprimiendo los archivos. En ese paso la carpeta de descarga deja de crecer, así que las versiones anteriores lo tomaban por detenido. Desde la 0.3.33 aparece «Descomprimiendo archivos del juego». No pulses Reanudar; espera a que termine. Descomprimir también necesita espacio en disco, así que deja suficiente espacio libre.
+En una instalación nueva, el launcher pulsa por ti el botón de descarga del launcher oficial. Si no lo hace (por ejemplo, porque antes sale otra ventana), la ventana del launcher oficial se queda abierta para que lo pulses tú. El progreso sale en la pantalla principal en ambos casos.
 
-### 4. Al instalar en un disco externo, el instalador muestra `Storage available: -1B`
+### 4. Dice «Descarga detenida» mientras el launcher oficial muestra «Instalando» (p. ej. parado en 44,1 GB)
 
-Pasaba cuando los datos del lanzador se habían movido a un disco externo y la carpeta de instalación era una ruta `Z:\Volumes\…`. Está corregido en Silver Wine sp12 (lanzador 0.3.30): comprueba en **Configuración > Wine** que el entorno sea sp12 o posterior. Deja la carpeta de instalación predeterminada `C:\Program Files\SilverPalaceLauncherGlobal`: se guarda en el disco que tiene los datos del lanzador, así que de todos modos acaba en el disco externo.
+La descarga terminó y el launcher oficial está descomprimiendo. La carpeta no crece durante ese paso, por eso las versiones antiguas creían que estaba parada. Ahora muestra «Descomprimiendo archivos del juego». No pulses **Reanudar**, solo espera y deja espacio libre suficiente para descomprimir.
 
-### 5. El juego está instalado, pero el lanzador me pide descargarlo otra vez (unos 123 GB)
+### 5. Al instalar en un disco externo, el instalador dice `Storage available: -1B`
 
-El lanzador perdió la ubicación del juego. Desde la 0.3.29 lo vuelve a buscar cada 30 segundos mientras está abierto. Para buscar al momento, pulsa **Configuración > Juego > Juego instalado > Buscar de nuevo**. Si sigue sin encontrarlo, envía un informe antes de volver a descargar. ([#11](https://github.com/SELCORE/silver-palace-launcher/issues/11))
+Arreglado en Silver Wine sp12. Mira la versión en **Avanzado** > Wine. Deja la carpeta de instalación por defecto `C:\Program Files\SilverPalaceLauncherGlobal`: está en el disco donde están los datos del launcher, así que acaba en el disco externo igualmente.
 
-## Iniciar el juego
+### 6. Quiero el juego en otro disco
 
-### 6. Pulsar Jugar no hace nada, y Mostrar lanzador dice “no Qt platform plugin could be initialized”
+Usa **Juego > Mover a otro disco…**. Mueve los datos del launcher (Wine, el entorno de Windows y el juego) y antes comprueba el espacio libre. Si ese disco se desconecta, el launcher te dice cuál volver a conectar.
 
-Al cambiar el motor gráfico a D3DMetal se borraba d3d9.dll, que necesita la ventana del lanzador oficial. Corregido en la 0.3.29: tras actualizar, el archivo vuelve solo al pulsar Jugar. Si aún pasa, pulsa **Configuración > Avanzado > Solución de problemas > Reparar el lanzador**.
+### 7. El juego está instalado, pero el launcher quiere descargarlo otra vez (unos 123 GB)
 
-### 7. La ventana del juego nunca aparece y la memoria no deja de crecer
+El launcher perdió la pista del juego. Mientras está abierto busca de nuevo cada 30 segundos; para buscar ya, pulsa **Avanzado > Buscar y comprobar el juego > Buscar de nuevo**. Si aun así no lo encuentra, usa **Avanzado > Buscar y comprobar el juego > Elegir ejecutables manualmente**, o **Juego > Importar carpeta del juego…** si la carpeta del juego está en otro sitio. Envía un informe antes de bajar 123 GB otra vez. ([#11](https://github.com/SELCORE/silver-palace-launcher/issues/11))
 
-Pasa en macOS 26.2 y anteriores (también en 15). Tras actualizar macOS a 27, el juego se abrió.
+### 8. ¿Cómo compruebo o reparo los archivos del juego?
 
-### 8. La pantalla del juego está negra o parece congelada
+El launcher nunca toca los archivos del juego. Descargar, parchear y reparar es cosa del launcher oficial; para verlo pulsa **Mostrar lanzador** en la pantalla principal.
+
+### 9. ¿Puede el launcher descargar por adelantado la próxima actualización?
+
+Todavía no. El launcher oficial de Silver Palace no ha ofrecido predescarga hasta ahora. Cuando lo haga, el launcher se enganchará. Los parches en sí se descargan solos, mira **Avanzado > Inicio del juego y lanzador oficial > Buscar parches del juego automáticamente**.
+
+## Iniciar y cerrar
+
+### 10. Pulsar Jugar no hace nada, y Show Launcher dice «no Qt platform plugin could be initialized»
+
+Al launcher oficial le falta un archivo (d3d9.dll) tras cambiar de motor. Ahora se repone solo al pulsar Jugar. Si sigue pasando, pulsa **Avanzado > Solución de problemas > Reparar el lanzador**. Cierra los procesos de Wine que queden y rehace Wine, el entorno de Windows y los archivos gráficos; los archivos del juego no se tocan.
+
+### 11. La ventana del juego nunca aparece y la memoria no deja de subir
+
+Pasa en macOS 26.2 y anteriores (también 15). Actualizar a macOS 27 lo arregló para todos los que lo probaron. La vigilancia de memoria del launcher (siempre activa) detiene el juego antes de que se coma toda la memoria.
+
+### 12. El juego se congeló, o Wine sigue funcionando después de salir
+
+Pulsa el botón rojo **Forzar salida** de la pantalla principal, o ⌃⌥⌘G desde cualquier sitio (**Forzar salida del juego**). Detiene el juego, el launcher oficial oculto y todos los procesos de Wine que queden de este launcher, incluso si Wine mismo está colgado. Otras apps (CrossOver, Whisky, …) no se tocan. Para hacerlo solo, activa **Avanzado > Solución de problemas > Cerrar automáticamente el juego congelado**: si el juego está delante y no responde durante 30 s, espera un minuto más y lo cierra.
+
+### 13. ¿Puede el juego arrancar en cuanto abro el launcher?
+
+Sí, activa **General > Iniciar el juego al abrir el lanzador**. Para que arranque más rápido deja activado **Avanzado > Inicio del juego y lanzador oficial > Abrir antes el lanzador oficial al abrir este lanzador**: el launcher oficial se inicia oculto, busca actualizaciones y luego descansa sin usar CPU. No hay forma de saltarse el launcher oficial: el juego solo acepta un inicio que venga de él.
+
+### 14. Jugar falla de vez en cuando
+
+**Avanzado > Inicio del juego y lanzador oficial > Reintentar si falla al jugar** vuelve a pulsar hasta tres veces (a los 5, 10 y 20 s).
+
+### 15. La pantalla del juego está negra o parece congelada
 
 Haz clic en la ventana del juego para traerla al frente. Cuando otras ventanas la tapan, el juego deja de dibujar.
 
-### 9. Al abrir el User Center aparece un «fatal error» y el juego se cierra
+### 16. Abrir el User Center muestra un «fatal error» y el juego se cierra
 
-Las páginas web del juego (User Center, ventana de inicio de sesión) las dibuja un navegador integrado que no puede usar la GPU en Wine. Desde la 0.3.32 el lanzador hace que el juego dibuje estas páginas sin GPU (`r.CEFGPUAcceleration=0` en Engine.ini) antes de cada inicio. Actualiza el lanzador. ([#12](https://github.com/SELCORE/silver-palace-launcher/issues/12))
+Las páginas web del juego usan un navegador integrado que no puede usar la GPU con Wine. El launcher pone `r.CEFGPUAcceleration=0` en Engine.ini antes de cada inicio, así que solo actualiza. ([#12](https://github.com/SELCORE/silver-palace-launcher/issues/12))
 
-## Inicio de sesión
+### 17. Modo Juego de macOS
 
-### 10. Al iniciar sesión aparece «Error de autenticación»
+**Avanzado > Inicio del juego y lanzador oficial > Activar el modo de juego de macOS mientras juegas** fuerza el Modo Juego mientras juegas y lo devuelve al terminar. Necesita Xcode instalado (usa gamepolicyctl de Xcode).
 
-El inicio de sesión del juego se abre en tu navegador predeterminado. Con Safari fallaba; al poner otro navegador como Chrome como predeterminado funcionó.
+## Inicio de sesión y cuentas
 
-### 11. La ventana de inicio de sesión del juego está en negro
+### 18. Iniciar sesión termina en «Authentication failed»
 
-Pasa con DX11. Pon Configuración > Juego > DirectX en Automático o DX12.
+El inicio de sesión se abre en tu navegador predeterminado. Con Safari como predeterminado falló a algunos; poner Chrome u otro navegador como predeterminado lo arregló.
 
-### 12. El inicio de sesión falla con el error -21001, o la página de inicio de sesión no termina de cargar
+### 19. La ventana de inicio de sesión del juego está negra
 
-El juego no pudo conectar con sus servidores de configuración o de inicio de sesión. A los jugadores de Windows también les pasa, así que es un problema de red, no del lanzador ni de Wine. Comprueba que `login.elementagames.com` se abre en tu navegador y prueba otra red (el punto de acceso del móvil) o una VPN a Singapur o Japón. Un jugador al que le fallaba el Wi-Fi pudo iniciar sesión con el punto de acceso del móvil.
+Es DX11. Pon **Gráficos > Motor gráfico** > DirectX en **Automático** o DX12.
+
+### 20. El inicio de sesión falla con el error -21001, o la página no termina de cargar
+
+El juego no llega a sus servidores de configuración o de inicio de sesión. A los jugadores de Windows también les pasa, así que es la red, no Wine. Comprueba que `login.elementagames.com` abre en tu navegador y prueba otra red (a un jugador le funcionó el punto de acceso del móvil) o una VPN a Singapur o Japón. Si usas un proxy, ponlo en **Avanzado > Variables de entorno > Proxy** como `host:puerto` o `socks5://host:puerto`. Se le pasa al launcher oficial, al juego y a su página de inicio de sesión, pero aún no está confirmado cuáles lo usan de verdad. Déjalo vacío para apagarlo.
+
+### 21. Juego con varias cuentas. ¿Puedo cambiar rápido?
+
+Hay una opción experimental: activa **Experimental > Cuentas > Cambio de cuenta**. Inicia sesión en el juego, ciérralo y pulsa **Guardar sesión actual**. Más tarde elige una cuenta y pulsa **Usar esta**. El estado anterior al cambio se guarda como «anterior». **Lee la advertencia:** copia los archivos de sesión y los valores de registro del juego, y si la empresa lo considera compartir cuenta, te la podrían banear. Las cuentas guardadas se quedan solo en este Mac (nunca van en informes ni exportaciones). Solo puedes cambiar entre cuentas guardadas con el mismo tipo de Wine. Si tras cambiar el juego te pide iniciar sesión de nuevo, hazlo y vuelve a guardar esa cuenta.
 
 ## Imagen y gráficos
 
-### 13. El juego se ve deslavado, demasiado claro y gris
+### 22. ¿Qué motor uso?
 
-Puede pasar cuando la salida HDR del juego está activada. Desde la 0.3.31 el lanzador desactiva el HDR cada vez que inicia el juego. Cierra el juego y vuelve a iniciarlo desde el lanzador. Si aún se ve deslavado, cambia el motor a D3DMetal en Ajustes > Gráficos.
+**Gráficos > Motor gráfico > Motor**: D3DMetal (por defecto) mueve DX11 y DX12 y tiene MetalFX. DXMT solo mueve DX11 y tiene algunos fallos conocidos. Si D3DMetal 4.0 beta se congela o no arranca, cambia a 3.0 en la misma sección.
 
-### 14. Manchas negras o huecos en árboles, pelo, columnas y otros objetos
+### 23. La imagen se ve lavada, demasiado clara y gris
 
-Es un problema conocido del motor DXMT. En **Configuración > Gráficos**, pon Motor gráfico > Motor en **D3DMetal** (el predeterminado) y vuelve a abrir el juego. Detalles: [#10](https://github.com/SELCORE/silver-palace-launcher/issues/10)
+Es la salida HDR del juego. El launcher apaga el HDR antes de cada inicio, así que cierra y vuelve a abrir desde el launcher. ¿Sigue igual? Usa D3DMetal.
 
-### 15. En un monitor 4K el juego se renderiza en 8K
+### 24. Manchas negras o agujeros en árboles, pelo, columnas
 
-Desactiva «Resolución Retina» en Configuración > Gráficos. Desde 0.3.21 se desactiva sola cuando el escalado de macOS es 1x.
+Problema conocido de DXMT. Pon el motor en D3DMetal. ([#10](https://github.com/SELCORE/silver-palace-launcher/issues/10))
 
-### 16. Con MetalFX (DLSS) activado, el juego se congela y se cierra en una escena de diálogo
+### 25. En un monitor 4K el juego renderiza a 8K
 
-Se informó como un tiempo de espera de la GPU con ajustes exigentes como 4K Muy alto. Desactiva MetalFX en Configuración > Gráficos, elige TSR o FSR como antialiasing en el juego y baja la calidad de la niebla y la iluminación volumétricas a Media.
+Desactiva **Gráficos > Pantalla > Resolución Retina (más nítida pero más exigente)**. Se desactiva solo cuando el escalado de macOS es 1x.
 
-## Mandos y chat
+### 26. El juego se congela del todo (cuelgue de GPU), a veces con un aviso «Desactivar Metal 4»
 
-### 17. No detecta el mando, o los avisos de botones cambian una y otra vez entre mando y teclado
+Todos los cuelgues de GPU vistos hasta ahora fueron con Metal 4. Ahora viene apagado; si lo encendiste, apaga **Experimental > Gráficos > Renderizar con Metal 4** o pulsa **Desactivar Metal 4** en el aviso. Si aún se congela en escenas pesadas, apaga también **Gráficos > Motor gráfico > Escalador MetalFX (DLSS)** y baja la niebla volumétrica y la iluminación en el juego.
 
-Comprueba en Configuración > Wine que el runtime sea sp11 o posterior y vuelve a conectar el mando. Si sigue pasando, envía un informe.
+### 27. Se congela en las cinemáticas, gráficos rotos, o un Mac modesto
 
-### 18. Uso un DualSense pero veo botones de Xbox (Y A X)
+Prueba primero **Avanzado > Solución de problemas > Modo para equipos modestos**. Un solo interruptor apaga Metal 4, MetalFX, el trazado de rayos y la generación de fotogramas FSR, baja la memoria gráfica, pone los gráficos del juego en **Silencioso** y elige el Wine ligero si está listo. Al apagarlo vuelve justo lo que tenías.
 
-Elige PlayStation en Configuración > Avanzado > Mando > Iconos de botones. Se aplica con el juego cerrado.
+### 28. ¿Puedo limitar los FPS en DX11?
 
-### 19. En el chat, el coreano solo aparece después de pulsar Espacio
+Sí, **Gráficos > Pantalla > Límite de fotogramas DX11** (30/40/60/90/120 o Automático). Solo funciona con DXMT (y en Wine arm64). Automático divide tu frecuencia de pantalla a partes iguales: 120 Hz → 60, 144 Hz → 72. Va aparte del límite del juego.
 
-Aún se está corrigiendo. Pulsa Espacio una vez antes de Intro y la última letra también entra.
+### 29. ¿Cómo veo los FPS?
 
-## Rendimiento
+Activa **Gráficos > Pantalla > Metal HUD (muestra FPS y tiempo de GPU)**.
 
-### 20. Menos de 16 GB de memoria, y el juego va a tirones o se cierra
+### 30. Las primeras partidas dan muchos tirones
 
-El juego recomienda 16 GB o más. Cierra otras apps mientras juegas y prueba Equipos modestos en Configuración > Wine.
+El motor gráfico está creando su caché de shaders. Se pasa tras unas cuantas partidas y sobrevive a reinstalar el launcher y Wine. En **Avanzado > Caché de shaders** puedes hacer **Copia de seguridad** (se guardan dos) y **Restaurar copia** si una actualización de macOS o D3DMetal la borró. **Exportar…** / **Importar…** la llevan a otro Mac; solo se usa si coinciden la generación de GPU y la versión de D3DMetal, el nombre del archivo indica la versión del juego y el chip.
 
-## ¿Sigue sin solucionarse?
+### 31. ¿Trazado de rayos en el juego?
 
-- Envía un informe desde **Configuración > Avanzado > Informar de un problema…**. Puedes escribir en español.
+Experimental: **Experimental > Gráficos > Trazado de rayos**. El juego solo muestra la opción en tarjetas NVIDIA de gama alta, así que el launcher le dice al juego que este Mac es una NVIDIA RTX 5090. Es muy pesado y el antitrampas (ACE) podría no verlo bien, así que hay riesgo de baneo. Solo D3DMetal.
+
+### 32. ¿Generación de fotogramas FSR con MetalFX?
+
+Experimental: **Experimental > Gráficos > Generación de fotogramas FSR con MetalFX (experimental)**. MetalFX de Apple crea los fotogramas extra. Necesita el escalador MetalFX activado. El juego usa el archivo del launcher en vez del firmado por AMD, y ACE podría marcarlo: riesgo de baneo.
+
+## Mandos, escritura y sonido
+
+### 33. El mando no se detecta, o los botones van mal
+
+Comprueba en **Avanzado** > Wine que Silver Wine es sp11 o más nuevo y vuelve a conectar el mando. ¿Sigue mal? Activa **Juego > Mando > Compatibilidad de mando (leer con SDL)**, lee el mando solo por SDL. Se aplica desde el siguiente inicio.
+
+### 34. Uso un DualSense pero veo botones de Xbox (Y A X)
+
+Elige PlayStation en **Juego > Mando > Iconos de botones**. Se aplica con el juego cerrado.
+
+### 35. El coreano / japonés / chino sale roto en el chat
+
+Deja activado **Juego > Entrada > Corregir la escritura de texto en el juego (coreano, japonés, chino)**. Si la última letra coreana solo aparece tras pulsar Espacio, pulsa Espacio una vez antes de Intro.
+
+### 36. Quiero que Comando funcione como Ctrl
+
+Activa **Juego > Entrada > Usar la tecla Comando izquierda como Ctrl**.
+
+### 37. Las esquinas activas saltan en pantalla completa / el sonido chasquea o se corta
+
+Las dos cosas están arregladas en Silver Wine sp14 (launcher 0.4.2): las esquinas activas ya no saltan en pantalla completa ([#14](https://github.com/SELCORE/silver-palace-launcher/issues/14)) y los chasquidos cuando el juego abre su ayudante web desaparecieron. Actualiza, el nuevo Wine se pone solo.
+
+## Rendimiento, Wine y ajustes avanzados
+
+### 38. Menos de 16 GB de memoria, y el juego da tirones o se cierra
+
+El juego pide 16 GB o más. Cierra otras apps y prueba **Avanzado** > Wine > **Tipo** > **Equipos modestos**, deja **Avanzado > Gráficos > Reducir la memoria gráfica en Mac de 16 GB** activado, o simplemente activa **Avanzado > Solución de problemas > Modo para equipos modestos**.
+
+### 39. Los ventiladores suenan mucho
+
+Elige **Gráficos > Gráficos del juego > Silencioso** (60 FPS, menos calidad) y activa **Usar «Silencioso» con batería**. Deja también **Avanzado > Inicio del juego y lanzador oficial > Cerrar el lanzador oficial cuando aparezca la ventana del juego** activado; si no, el launcher oficial tiene un núcleo de CPU ocupado todo el rato.
+
+### 40. ¿Qué es Wine arm64?
+
+**Experimental > Wine > Wine arm64 (sin Rosetta)** ejecuta Wine y los gráficos sin Rosetta. Necesita macOS 27 o más nuevo. Es experimental: solo se comprobó hasta la ventana del juego, dibuja con otro traductor en lugar de D3DMetal (MetalFX solo si eliges DirectX 11), y aún no se sabe cómo lo ve el antitrampas. Al apagarlo vuelves al Wine normal.
+
+### 41. Variables de entorno propias
+
+**Avanzado > Variables de entorno**: escribe `NOMBRE=valor` separados por espacios y pulsa Intro. Wine, el launcher oficial y el juego las reciben, desde el siguiente inicio. **Añadir un valor sugerido** trae valores listos (Metal HUD, límite DX11 60/30 fps). Los nombres que Wine necesita para arrancar (DYLD_*, WINEPREFIX, PATH, …) están bloqueados. Si el juego deja de arrancar, vacía el campo.
+
+### 42. Reinstalar Wine o apagarlo
+
+**Avanzado** > Wine > **Reinstalar Silver Wine** lo vuelve a bajar. **Herramientas** > **Cerrar todo Wine** detiene todos los procesos de Wine de este launcher, **Carpeta de registros** abre los registros.
+
+### 43. Wine deja procesos después de salir
+
+Pulsa **Forzar salida** (o **Cerrar todo Wine**). Si pasa a menudo, envía un informe.
+
+## Sobre este launcher
+
+### 44. No entiendo nada, arréglalo tú
+
+Sinceramente, entonces juega en un PC con Windows. Esto es un launcher de Mac no oficial, sin soporte oficial, que ejecuta un juego de Windows con Wine, así que a veces algo se va a romper. Para arreglar algo necesitamos que nos cuentes qué pasó y envíes **Avanzado > Solución de problemas > Informar de un problema…**. Si eso es demasiado lío, Windows es mucho más fácil y es la opción correcta.
+
+## ¿Sigue sin arreglarse?
+
+- Activa **Avanzado > Solución de problemas > Registro de diagnóstico (ralentiza el juego)**, reproduce el problema una vez, envía **Avanzado > Solución de problemas > Informar de un problema…** (cualquier idioma vale) y luego vuelve a apagar el registro.
 - Pregunta en la [comunidad de Discord](https://discord.gg/y9mxJv2ctT).
-- Problemas conocidos y otros informes: [GitHub Issues](https://github.com/SELCORE/silver-palace-launcher/issues)
+- Problemas conocidos y otros informes: [GitHub Issues](https://github.com/SELCORE/silver-palace-launcher/issues).

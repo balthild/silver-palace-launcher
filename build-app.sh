@@ -25,6 +25,11 @@ if [ -n "$MINGW_CC" ]; then
   "$MINGW_CC" -O2 -Wall -municode -mconsole -s -o "$APP/Contents/Resources/spwin.exe" app/spwin.c
   # spgfx.exe: graphics check-up run inside Wine with no game (./silverctl.sh gfx-probe; its output goes into problem reports)
   "$MINGW_CC" -O1 -Wall -mconsole -s -o "$APP/Contents/Resources/spgfx.exe" app/spgfx.c -ldxgi -ld3d11 -ldxguid -luuid
+  # FSR frame generation -> MetalFX bridge, loaded as a Wine builtin only when the user turns on fsr_metalfx (app/fsrmfx/README.md)
+  MINGW_CXX="${MINGW_CC%-gcc}-g++"
+  if [ -x "$MINGW_CXX" ] || command -v "$MINGW_CXX" >/dev/null 2>&1; then
+    CXX="$MINGW_CXX" app/fsrmfx/build.sh "$PWD/$APP/Contents/Resources/fsrmfx/x86_64-windows"
+  fi
 else
   echo "Warning: x86_64-w64-mingw32-gcc not found; building without spwin.exe (the official launcher window will stay visible)." >&2
 fi

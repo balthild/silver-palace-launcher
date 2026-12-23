@@ -1,138 +1,93 @@
-# Contributing to Silver Palace Launcher
+# contributing
 
-Thanks for helping. This is an unofficial, experimental launcher that runs the PC version of Silver Palace on Apple
-Silicon Macs with Wine. It is not affiliated with Happy Elements, Elementa Games, Epic Games, Apple or CodeWeavers.
+thanks for helping out. this is an unofficial, experimental launcher that runs the pc version of silver palace on apple silicon macs with wine. not affiliated with happy elements, elementa games, epic games, apple or codeweavers.
 
-Questions are welcome on the [Discord community](https://discord.gg/y9mxJv2ctT). You may write issues in any language;
-pull requests, commit messages and code comments in English are easiest for everyone to review.
+questions are welcome on [discord](https://discord.gg/y9mxJv2ctT). issues can be in any language. PRs, commit messages and code comments in english are easiest for everyone to review.
 
-## Ways to help
+## reporting a problem
 
-### Report a problem
+easiest way is the launcher's own **Report a Problem** (menu bar icon or the freeze notice). it builds a report with your mac's details and recent logs, hides email addresses, your user name, home folder path and launch tokens, and opens a prefilled [problem report](https://github.com/SELCORE/silver-palace-launcher/issues/new?template=bug_report.yml). if the report is too long for the link, the launcher opens finder on the report file. please drag that file into the last box of the form, most of the useful stuff is in there.
 
-The easiest way is the launcher's own **Report a Problem** (menu bar icon or the freeze notice). It builds a report with
-your Mac's details and recent logs, hides email addresses, your user name, your home folder path and launch tokens, and
-opens a prefilled [problem report](https://github.com/SELCORE/silver-palace-launcher/issues/new?template=bug_report.yml).
-If the report is too long for the link, the launcher opens Finder on the report file: please drag that file into the
-last box of the form, because most of the useful details are in it.
+before you report:
+- check the faq in your language: [English](docs/FAQ.en.md) · [한국어](docs/FAQ.ko.md) · [日本語](docs/FAQ.ja.md) · [简体中文](docs/FAQ.zh-Hans.md) · [繁體中文](docs/FAQ.zh-Hant.md) · [ไทย](docs/FAQ.th.md) · [Français](docs/FAQ.fr.md) · [Deutsch](docs/FAQ.de.md) · [Español](docs/FAQ.es.md) · [Русский](docs/FAQ.ru.md) · [Português (Brasil)](docs/FAQ.pt-BR.md) · [Bahasa Indonesia](docs/FAQ.id.md)
+- search [open and closed issues](https://github.com/SELCORE/silver-palace-launcher/issues?q=is%3Aissue) and the pinned [known graphics problems](https://github.com/SELCORE/silver-palace-launcher/issues/10)
+- check your macOS version against the [requirements](README.md#requirements). a bunch of "no game window" reports got fixed just by updating macOS
 
-Before you report:
+never post your account password, login codes, or a full unedited log that shows them.
 
-- Read the FAQ in your language: [English](docs/FAQ.en.md) · [한국어](docs/FAQ.ko.md) · [日本語](docs/FAQ.ja.md) ·
-  [简体中文](docs/FAQ.zh-Hans.md) · [繁體中文](docs/FAQ.zh-Hant.md) · [ไทย](docs/FAQ.th.md) · [Français](docs/FAQ.fr.md) ·
-  [Deutsch](docs/FAQ.de.md) · [Español](docs/FAQ.es.md) · [Русский](docs/FAQ.ru.md) ·
-  [Português (Brasil)](docs/FAQ.pt-BR.md) · [Bahasa Indonesia](docs/FAQ.id.md).
-- Search the [open and closed issues](https://github.com/SELCORE/silver-palace-launcher/issues?q=is%3Aissue) and the
-  pinned [list of known graphics problems](https://github.com/SELCORE/silver-palace-launcher/issues/10).
-- Check your macOS version against the [requirements](README.md#requirements). Several "no game window" reports turned
-  out to be fixed by updating macOS.
+## how does it run on your mac?
 
-Never post your account password, login codes, or a full unedited log that shows them.
+only a few macs have been tested, so the [expected specs](README.md#expected-mac-specs-guesses) are guesses. a short issue with your chip, memory, macOS version, launcher version, silver wine type (standard or low-spec), graphics engine (D3DMetal or DXMT), in-game settings and the fps you see helps other players a lot. "it didn't work" counts too.
 
-### Tell us how it runs on your Mac
+## translations
 
-Only a few Macs have been tested, so the [expected specs](README.md#expected-mac-specs-estimates) are estimates. A
-short issue with your chip, memory, macOS version, launcher version, Silver Wine type (Standard or Low-spec), graphics
-engine (D3DMetal or DXMT), in-game settings and the frame rate you see helps other players more than you might think,
-including "it did not work".
+the launcher speaks the game's 12 languages: korean, english, japanese, simplified + traditional chinese, thai, french, german, spanish, brazilian portuguese, russian, indonesian. fixes for awkward or wrong wording are very welcome.
 
-### Translate
-
-The launcher speaks the game's 12 languages: Korean, English, Japanese, Simplified and Traditional Chinese, Thai,
-French, German, Spanish, Brazilian Portuguese, Russian and Indonesian. Fixes to awkward or wrong wording are very
-welcome.
-
-- **App text**: `app/Localization/<language>.lproj/Localizable.strings`. The keys are the Korean source strings; change
-  only the text on the right. Keep every placeholder (`%@`, `%1$@`, `%lld`, ...) and its order meaning the same.
-- **User guide and FAQ**: `docs/README.<language>.md` and `docs/FAQ.<language>.md`. The English pages
-  ([README.md](README.md), [docs/FAQ.en.md](docs/FAQ.en.md)) are the reference; keep links and commands unchanged.
-- Run the check before you open a pull request (it also runs in CI):
+- **app text:** `app/Localization/<language>.lproj/Localizable.strings`. keys are the korean source strings, only change the text on the right. keep every placeholder (`%@`, `%1$@`, `%lld`, ...) and keep what each one means in the same order
+- **user guide + faq:** `docs/README.<language>.md` and `docs/FAQ.<language>.md`. the english pages ([README.md](README.md), [docs/FAQ.en.md](docs/FAQ.en.md)) are the reference. keep links and commands as they are
+- run the check before opening a PR (CI runs it too):
 
   ```
   python3 app/Localization/check-strings.py
   plutil -lint app/Localization/*.lproj/*.strings
   ```
 
-### Change the code
+## code changes
 
-Small, focused pull requests are the easiest to review and test. For anything bigger than a bug fix (a new setting, a
-new screen, a change to how the game is started), please open an issue or ask on Discord first, so we can agree on the
-approach before you spend time on it.
+small focused PRs are easiest to review and test. for anything bigger than a bug fix (new setting, new screen, changing how the game gets started) open an issue or ask on discord first so we agree on the approach before you put time in.
 
-## Building
+## building
 
-You need an Apple Silicon Mac with:
-
-- macOS 14 Sonoma or later and the Xcode Command Line Tools (`xcode-select --install`) for `swiftc`.
-- Xcode 26 or later if you want the macOS 26 app icon (`actool`); without it the build still works and warns.
-- [mingw-w64](https://www.mingw-w64.org) for the two small Windows helpers that run inside Wine: `brew install mingw-w64`.
-- Rosetta 2, to run Wine and the game: `softwareupdate --install-rosetta --agree-to-license`.
+you need an apple silicon mac with:
+- macOS 14 sonoma+ and the xcode command line tools (`xcode-select --install`) for `swiftc`
+- xcode 26+ if you want the macOS 26 app icon (`actool`). without it the build still works, just warns
+- [mingw-w64](https://www.mingw-w64.org) for the two small windows helpers that run inside wine: `brew install mingw-w64`
+- rosetta 2 to run wine and the game: `softwareupdate --install-rosetta --agree-to-license`
 
 ```
 ./build-app.sh                 # build/Silver Palace Launcher.app
 ./make-dmg.sh                  # build/SilverPalaceLauncher.dmg and .zip (optional)
 ```
 
-The app keeps its data (Wine, the Windows environment, the game) in `~/Library/Application Support/Silver Palace Launcher`
-(or wherever you moved it), so a development build shares it with an installed copy. Quit the installed launcher before you run your build.
+the app keeps its data (wine, the windows environment, the game) in `~/Library/Application Support/Silver Palace Launcher` (or wherever you moved it), so a dev build shares it with an installed copy. quit the installed launcher before running your build.
 
-## Where things are
+## where stuff is
 
-| Path | What it is |
-|---|---|
-| `app/Launcher.swift`, `app/Features.swift`, `app/Setup.swift`, `app/Language.swift` | The SwiftUI app: main window, settings, report window, first-run setup, language picker |
-| `silverctl.sh` | Does the actual work (Wine, setup, download, play, diagnostics). The app runs it and reads its `key=value` lines. Most features can be tried from Terminal: see [Command line](README.md#command-line) |
-| `app/spwin.c`, `app/spgfx.c` | Windows helpers built with mingw-w64 and run inside Wine (hide the official launcher window; graphics check-up) |
-| `app/Localization/` | Translations and `check-strings.py` |
-| `runtime/` | How the Silver Wine runtime is built (`build-wine.sh`) and released, plus small test programs in `runtime/test/` |
-| `docs/` | Translated user guides, FAQ pages and release notes (`docs/releases/<tag>.md`) |
-| `.github/workflows/` | CI (`build.yml`), the Wine build and the release workflows |
+- `app/Launcher.swift`, `app/Features.swift`, `app/Setup.swift`, `app/Language.swift` - the swiftui app: main window, settings, report window, first-run setup, language picker
+- `silverctl.sh` - does the actual work (wine, setup, download, play, diagnostics). the app runs it and reads its `key=value` lines. most features can be tried from terminal, see [command line](README.md#command-line)
+- `app/spwin.c`, `app/spgfx.c` - windows helpers built with mingw-w64 that run inside wine (hide the official launcher window, graphics check-up)
+- `app/Localization/` - translations and `check-strings.py`
+- `runtime/` - how silver wine gets built (`build-wine.sh`) and released, plus small test programs in `runtime/test/`
+- `docs/` - translated user guides, faq pages and release notes (`docs/releases/<tag>.md`)
+- `.github/workflows/` - CI (`build.yml`), the wine build and the release workflows
 
-## Rules for code changes
+## rules for code changes
 
-- **Every visible string in all 12 languages.** UI text is written in Korean in the Swift code and in `silverctl.sh`
-  messages, and that Korean text is the key in every `Localizable.strings`. A new or changed string needs an entry in
-  all 12 files, and `check-strings.py` fails on missing, mismatched or unused entries. If you don't write Korean or
-  can't do every language, say so in the pull request and we'll help finish it.
-- **Keep the scripts valid**: `bash -n silverctl.sh && bash -n make-dmg.sh && bash -n release-mac.sh`.
-- **CI must pass.** The `build` workflow lints the scripts and translations, builds the app on macOS and packages the
-  DMG and zip for every pull request.
-- **Say how you tested it**: which Mac and macOS version, and whether you got as far as the game's title screen or into
-  the game. If you could not test something, say that too.
-- **One topic per pull request.** Don't mix a fix with unrelated formatting or refactoring.
-- **Update the docs** when you change what the user sees or a `silverctl.sh` command or setting: at least
-  [README.md](README.md); the translated guides can follow.
+- **every visible string in all 12 languages.** ui text is written in korean in the swift code and in `silverctl.sh` messages, and that korean text is the key in every `Localizable.strings`. a new or changed string needs an entry in all 12 files, and `check-strings.py` fails on missing, mismatched or unused entries. if you don't write korean or can't do every language just say so in the PR and we'll help finish it
+- **keep the scripts valid:** `bash -n silverctl.sh && bash -n make-dmg.sh && bash -n release-mac.sh`
+- **CI has to pass.** the `build` workflow lints the scripts and translations, builds the app on macOS and packages the dmg and zip for every PR
+- **say how you tested it:** which mac and macOS, and whether you got to the title screen or into the game. if you couldn't test something say that too
+- **one topic per PR.** don't mix a fix with unrelated formatting or refactoring
+- **update the docs** when you change what the user sees or a `silverctl.sh` command or setting. at least [README.md](README.md), the translated guides can follow
 
-### Things this project will not do
+### stuff this project won't do
 
-These keep players' accounts and the project itself safe. Pull requests that cross them will be closed:
+these keep players' accounts and the project safe. PRs that cross them get closed:
 
-- No reading, forging, replaying or passing on the official launcher's one-time launch value (`-Key`, its shared memory
-  or pipe). The game is always started by the official launcher's own Start button.
-- No changes to the game's files, and no bypassing, disabling or hiding from the anti-cheat (ACE). Editing the user
-  config files the game itself reads (such as `Engine.ini` and `GameUserSettings.ini` in the game's `Saved` folder) is
-  fine.
-- No extracting keys from or decrypting the official download manifest, and no downloading the game other than through
-  the official launcher.
-- No bundling of things we may not redistribute: Apple's GPTK / D3DMetal, the official launcher, game art, logos,
-  music or video. The launcher may download official art for display on the user's Mac only.
-- No telemetry and no sending of user data anywhere without the user pressing a button that says so.
+- no reading, forging, replaying or passing on the official launcher's one-time launch value (`-Key`, its shared memory or pipe). the game always gets started by the official launcher's own start button
+- no changes to the game's files, and no bypassing, disabling or hiding from the anti-cheat (ACE). editing the user config files the game itself reads (like `Engine.ini` and `GameUserSettings.ini` in the game's `Saved` folder) is fine
+- no pulling keys out of or decrypting the official download manifest, and no downloading the game any way other than the official launcher
+- no bundling stuff we can't redistribute: apple's GPTK / D3DMetal, the official launcher, game art, logos, music or video. the launcher can download official art to show on the user's mac only
+- no telemetry and no sending user data anywhere unless the user presses a button that says so
 
-## The Silver Wine runtime
+## silver wine
 
-Silver Wine is built from CrossOver's Wine sources, DXMT and patches downloaded at pinned commits by
-`runtime/build-wine.sh` (its header lists each one). No patch files are stored in this repository. To try a Wine you
-built yourself: `./silverctl.sh install-runtime --from <archive.tar.xz>`; `./silverctl.sh install-runtime` goes back to
-the released Silver Wine. Runtime changes are tested on a real Mac with the game and published as `wine-spN` releases,
-so open an issue first if you want to change it.
+silver wine is built from crossover's wine sources, DXMT and patches that `runtime/build-wine.sh` downloads at pinned commits (its header lists each one). no patch files are stored in this repo. to try a wine you built yourself: `./silverctl.sh install-runtime --from <archive.tar.xz>`, and `./silverctl.sh install-runtime` goes back to the released silver wine. runtime changes get tested on a real mac with the game and published as `wine-spN` releases, so open an issue first if you want to change it.
 
-## Security
+## security
 
-If you find a problem that could expose players' data or accounts, please don't open a public issue. Use
-[Report a vulnerability](https://github.com/SELCORE/silver-palace-launcher/security/advisories/new) on GitHub instead.
+if you find something that could expose players' data or accounts, please don't open a public issue. use [report a vulnerability](https://github.com/SELCORE/silver-palace-launcher/security/advisories/new) on github instead.
 
-## License
+## license
 
-By contributing, you agree that your contribution to the launcher is released under the [MIT License](LICENSE).
-Changes to the Silver Wine build fall under the licenses of the parts it is built from (Wine: LGPL 2.1+, DXMT: MIT,
-Endfield_FineWine patches: GPL 3.0); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+by contributing you agree your contribution to the launcher is released under the [MIT license](LICENSE). changes to the silver wine build fall under the licenses of what it's built from (wine: LGPL 2.1+, DXMT: MIT, Endfield_FineWine patches: GPL 3.0), see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
